@@ -556,8 +556,8 @@ pub fn unsubscribe_and_remove(
     Ok(WorkshopRemovalBatch { outcomes })
 }
 
-/// Unsubscribes only the server's subscribed mods that are not referenced by another retained server in Zatlas' history.
-/// Steam may defer deleting the files until DayZ is closed. Successful items also lose their Zatlas junctions.
+/// Unsubscribes only the server's unique mods, then verifies Steam state and removes their numeric Workshop folders.
+/// Items that cannot be proven safe remain on disk with an explicit failure result.
 pub fn cleanup_server(
     client: &Arc<steam::Steam>,
     id: &str,
