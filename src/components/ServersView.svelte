@@ -166,7 +166,7 @@
       </select>
       <div class="seg" role="group" aria-label={t("Show")}>
         <button type="button" aria-pressed={!favView} onclick={() => (favView = false)}>{t("All servers")}</button>
-        <button type="button" aria-pressed={favView} onclick={() => (favView = true)}>Favourites ({favourites.list.length})</button>
+        <button type="button" aria-pressed={favView} onclick={() => (favView = true)}>{t("Favourites ({count})", { count: favourites.list.length })}</button>
       </div>
       {#if facets}
         <div class="totals">
@@ -191,7 +191,7 @@
       {:else if status === "loading" && !items.length}
         <p class="empty note">{t("Loading servers…")}</p>
       {:else if !items.length && !missingFavs.length}
-        <p class="empty note">{favView ? "{t("No favourites yet: press the star on a server to keep it here.")}" : filtered() ? "{t("No server matches with these filters.")}" : "{t("No server matches.")}"}</p>
+        <p class="empty note">{favView ? t("No favourites yet: press the star on a server to keep it here.") : filtered() ? t("No server matches with these filters.") : t("No server matches.")}</p>
         {#if unfiltered}
           <p class="hint">
             <span>{`${unfiltered.toLocaleString()} server${unfiltered === 1 ? "" : "s"} match “${q.trim()}” without the filters.`}</span>
@@ -205,7 +205,7 @@
         </p>
         <table>
           <thead>
-            <tr><th class="c-name">{t("Server")}</th><th>{t("Map")}</th><th class="c-num" title={t("Measured from this PC")}>Ping</th><th class="c-num">{t("Players")}</th><th><span class="sr-only">Join</span></th></tr>
+            <tr><th class="c-name">{t("Server")}</th><th>{t("Map")}</th><th class="c-num" title={t("Measured from this PC")}>{t("Ping")}</th><th class="c-num">{t("Players")}</th><th><span class="sr-only">{t("Join")}</span></th></tr>
           </thead>
           <tbody>
             {#each shown as s (s.id)}
@@ -248,7 +248,7 @@
                     {/key}
                   {:else}<b>{players}</b><span class="note">/{max}</span>{/if}
                   <span class="bar"><i style:width="{Math.min(100, (players / Math.max(1, max)) * 100)}%"></i></span></td>
-                <td class="c-join"><Button primary small onclick={(e: MouseEvent) => { e.stopPropagation(); joining.open(s.id, s.name); }}>Join</Button></td>
+                <td class="c-join"><Button primary small onclick={(e: MouseEvent) => { e.stopPropagation(); joining.open(s.id, s.name); }}>{t("Join")}</Button></td>
               </tr>
             {/each}
           </tbody>
