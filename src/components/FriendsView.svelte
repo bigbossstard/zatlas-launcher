@@ -11,6 +11,7 @@
   import { menu } from "../lib/menu.svelte";
   import { serverMenu } from "../lib/serverMenu";
   import Button from "./Button.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   const EVERY = 20_000;
   let data = $state.raw<Friends | null>(null);
@@ -54,12 +55,12 @@
     {#if error}
       <p class="danger">{error}</p>
     {:else if !data}
-      <p class="note">Asking Steam…</p>
+      <p class="note">{t("Asking Steam…")}</p>
     {:else}
-      <p class="note">Signed in as <b>{data.me}</b> · {data.online.length} of {data.total} friends online. While this tab is open, Steam shows you as playing DayZ.</p>
+      <p class="note">{t("Signed in as {name} · {online} of {total} friends online. While this tab is open, Steam shows you as playing DayZ.", { name: data.me, online: data.online.length, total: data.total })}</p>
 
-      <h2 class="plate">In DayZ ({dayz.length})</h2>
-      {#if !dayz.length}<p class="note">No friend is in DayZ right now.</p>{/if}
+      <h2 class="plate">{t("In DayZ ({count})", { count: dayz.length })}</h2>
+      {#if !dayz.length}<p class="note">{t("No friend is in DayZ right now.")}</p>{/if}
       <ul>
         {#each dayz as f (f.id)}
           {@const s = f.server ? servers.get(f.server) : undefined}
@@ -69,7 +70,7 @@
               <span class="note">
                 {#if s}{s.name} · {mapName(s.map)} · {s.players}/{s.maxPlayers}
                 {:else if f.server}On {f.server}
-                {:else}{f.status ?? "In DayZ (Steam doesn't say which server)"}{/if}
+                {:else}{f.status ?? "{t("In DayZ (Steam doesn't say which server)")}"}{/if}
               </span>
             </span>
             {#if f.server}<Button primary small onclick={() => joining.open(f.server!, s?.name ?? f.server!)}>Join</Button>{/if}
@@ -78,15 +79,15 @@
       </ul>
 
       {#if games.length}
-        <h2 class="plate">In other games ({games.length})</h2>
+        <h2 class="plate">{t("In other games ({count})", { count: games.length })}</h2>
         <ul>
-          {#each games as f (f.id)}<li>{#if f.avatar}<img class="av" src={f.avatar} alt="" />{:else}<span class="av">{initial(f.name)}</span>{/if}<span class="who"><b>{f.name}</b><span class="note">{f.game ? `In ${f.game}` : "In a game"}</span></span></li>{/each}
+          {#each games as f (f.id)}<li>{#if f.avatar}<img class="av" src={f.avatar} alt="" />{:else}<span class="av">{initial(f.name)}</span>{/if}<span class="who"><b>{f.name}</b><span class="note">{f.game ? t("In {game}", { game: f.game }) : t("In a game")}</span></span></li>{/each}
         </ul>
       {/if}
       {#if rest.length}
-        <h2 class="plate">Online ({rest.length})</h2>
+        <h2 class="plate">{t("Online ({count})", { count: rest.length })}</h2>
         <ul class="compact">
-          {#each rest as f (f.id)}<li>{#if f.avatar}<img class="av" src={f.avatar} alt="" />{:else}<span class="av">{initial(f.name)}</span>{/if}<span class="who"><b>{f.name}</b><span class="note">{f.state === "online" ? "Online" : f.state === "away" ? "Away" : f.state === "busy" ? "Busy" : "Snoozing"}</span></span></li>{/each}
+          {#each rest as f (f.id)}<li>{#if f.avatar}<img class="av" src={f.avatar} alt="" />{:else}<span class="av">{initial(f.name)}</span>{/if}<span class="who"><b>{f.name}</b><span class="note">{f.state === "online" ? t("Online") : f.state === "away" ? t("Away") : f.state === "busy" ? t("Busy") : t("Snoozing")}</span></span></li>{/each}
         </ul>
       {/if}
     {/if}
