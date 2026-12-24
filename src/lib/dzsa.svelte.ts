@@ -1,5 +1,6 @@
 /** Read-only mirror of DZSA's personal server associations, used to protect shared mods. */
 import { api, type DzsaHistory as DzsaHistoryData } from "./api";
+import { history } from "./history.svelte";
 
 const EMPTY: DzsaHistoryData = { installed: false, servers: [], recentCount: 0, favoriteCount: 0 };
 
@@ -12,7 +13,7 @@ class DzsaHistory {
     if (this.pending) return this.pending;
     this.loading = true;
     this.pending = api.dzsaHistory()
-      .then((data) => { this.data = data; })
+      .then((data) => { this.data = data; history.importDzsa(data.servers); })
       .catch(() => { this.data = EMPTY; })
       .finally(() => { this.loading = false; this.pending = null; });
     return this.pending;
