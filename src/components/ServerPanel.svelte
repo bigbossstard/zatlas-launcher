@@ -239,8 +239,25 @@
           <p class="note">{t("{count} shared mods were kept. They will no longer be protected by this server during future cleanups.", { count: cleanupResult.keptShared.length })}</p>
         {/if}
         {#if cleanupResult.failed.length}
-          <p class="warn">{t("Some mods could not be unsubscribed:")}</p>
+          <p class="warn">{t("Some mods could not be fully removed:")}</p>
           <ul>{#each cleanupResult.failed as item (item.id)}<li>{item.name}: {item.error}</li>{/each}</ul>
+        {/if}
+        {#if cleanupResult.verification.length}
+          <p class="note">{t("Deletion evidence by Workshop ID:")}</p>
+          <ul>
+            {#each cleanupResult.verification as item (item.id)}
+              <li>
+                <b>{item.name}</b> · <code>{item.id}</code> · {t(item.status)}
+                <p class="note">
+                  {t("Steam subscribed: {state}", { state: item.steamSubscribed === null ? t("Not verified") : item.steamSubscribed ? t("Yes") : t("No") })}
+                  · {t("Download active: {state}", { state: item.steamDownloading === null ? t("Not verified") : item.steamDownloading ? t("Yes") : t("No") })}
+                  · {t("Folder exists: {state}", { state: item.folderExists ? t("Yes") : t("No") })}
+                </p>
+                <p class="note">{item.detail}</p>
+                <code>{item.path}</code>
+              </li>
+            {/each}
+          </ul>
         {/if}
         <div class="buttons"><Button small onclick={() => (cleanupResult = null)}>{t("Dismiss")}</Button></div>
       </section>
