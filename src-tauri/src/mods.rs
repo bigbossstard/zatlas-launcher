@@ -307,6 +307,12 @@ fn item_state(client: &steam::Steam, id: u64) -> Result<steam::Item, String> {
     Ok(items.remove(0))
 }
 
+fn safe_to_remove(state: ItemState) -> bool {
+    !state.contains(ItemState::SUBSCRIBED)
+        && !state.intersects(ItemState::DOWNLOADING | ItemState::DOWNLOAD_PENDING)
+}
+
+
 fn is_reparse_point(metadata: &fs::Metadata) -> bool {
     if metadata.file_type().is_symlink() {
         return true;
@@ -436,7 +442,7 @@ pub fn unsubscribe_and_remove(
 
         let subscribed = current.state().contains(ItemState::SUBSCRIBED);
         let busy = current.state().intersects(ItemState::DOWNLOADING | ItemState::DOWNLOAD_PENDING);
-        if subscribed || busy {
+        if !safe_to_remove(current.state()) {
             outcomes.push(WorkshopRemovalOutcome {
                 id, name, status: if subscribed { "still_subscribed" } else { "download_busy" }.into(),
                 path: path_text, size: 0, steam_subscribed: Some(subscribed), steam_downloading: Some(busy),
@@ -804,6 +810,18 @@ mod tests {
         assert_eq!(removable.iter().map(|m| m.id).collect::<Vec<_>>(), vec![1]);
         assert_eq!(shared.iter().map(|m| m.id).collect::<Vec<_>>(), vec![2]);
         assert_eq!(not_subscribed, 1);
+    }
+
+    #[test]
+    fn workshop_folder_is_never_deleted_while_subscribed_or_busy() {
+        use steamworks::ItemState;
+        use super::safe_to_remove;
+
+        assert!(safe_to_remove(ItemState::empty()));
+        assert!(!safe_to_remove(ItemState::SUBSCRIBED));
+        assert!(!safe_to_remove(ItemState::DOWNLOADING));
+        assert!(!safe_to_remove(ItemState::DOWNLOAD_PENDING));
+        assert!(!safe_to_remove(ItemState::SUBSCRIBED | ItemState::DOWNLOADING));
     }
 
     #[test]
