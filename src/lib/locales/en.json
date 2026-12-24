@@ -284,5 +284,7 @@
   "Removed · folder absent": "Removed · folder absent",
   "Not subscribed · folder absent": "Not subscribed · folder absent",
   "{count} Workshop folders removed and verified.": "{count} Workshop folders removed and verified.",
-  "No Workshop folders were fully verified as removed. {count} items need attention.": "No Workshop folders were fully verified as removed. {count} items need attention."
+  "No Workshop folders were fully verified as removed. {count} items need attention.": "No Workshop folders were fully verified as removed. {count} items need attention.",
+  "Zatlas removes and verifies the Workshop folders after Steam confirms unsubscribe and DayZ/BattlEye are closed.": "Zatlas removes and verifies the Workshop folders after Steam confirms unsubscribe and DayZ/BattlEye are closed.",
+  "Close DayZ and BattlEye before Zatlas removes the files.": "Close DayZ and BattlEye before Zatlas removes the files."
 }
