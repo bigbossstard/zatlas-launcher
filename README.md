@@ -38,6 +38,10 @@ Checks: `cargo test`, `cargo clippy` and `cargo fmt` in `src-tauri/`, and `pnpm 
 
 Raise `version` in `src-tauri/Cargo.toml` (the app takes its version from there), push, then run the **Release** workflow from the Actions tab. It builds the Windows installer and publishes it as the release `v<version>`.
 
+## Localization
+
+The interface language is detected from the system on first launch and can be changed in Settings. Locale dictionaries live in `src/lib/locales/` as JSON files. English source strings are the fallback, so a new language can be added by supplying another dictionary and registering it in `src/lib/i18n.svelte.ts`.
+
 ## The code
 
 The window is Svelte (`src/`); everything that touches Steam, DayZ or the network is Rust (`src-tauri/src/`).
