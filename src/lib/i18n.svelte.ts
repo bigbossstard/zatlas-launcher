@@ -18,7 +18,7 @@ function initialLocale(): Locale {
   return systemLocale();
 }
 
-export const i18n = { locale: $state<Locale>(initialLocale()) };
+export const i18n = $state<{ locale: Locale }>({ locale: initialLocale() });
 export const languages: { value: Locale; label: string }[] = [
   { value: "en", label: "English" },
   { value: "ru", label: "Русский" },
