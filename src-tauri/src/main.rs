@@ -214,7 +214,7 @@ async fn subscribe_mods(core: Shared<'_>, ids: Vec<u64>) -> Result<(), String> {
 
 /// Unsubscribes from these mods (Steam then deletes their files) and removes the `!zatlas` links to them.
 #[tauri::command]
-async fn unsubscribe_mods(core: Shared<'_>, ids: Vec<u64>) -> Result<(), String> {
+async fn unsubscribe_mods(core: Shared<'_>, ids: Vec<u64>) -> Result<mods::WorkshopRemovalBatch, String> {
     let core = core.inner().clone();
     let activity = core
         .joins
@@ -222,11 +222,7 @@ async fn unsubscribe_mods(core: Shared<'_>, ids: Vec<u64>) -> Result<(), String>
         .ok_or("Wait for the current join or Workshop operation to finish.")?;
     blocking(move || {
         let _activity = activity;
-        for id in &ids {
-            core.steam.call::<()>(&steam::Request::Unsubscribe { id: *id })?;
-        }
-        mods::unlink(&ids);
-        Ok(())
+        mods::unsubscribe_and_remove(&core.steam, &ids)
     })
     .await
 }
