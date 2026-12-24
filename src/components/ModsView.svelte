@@ -341,7 +341,7 @@
                 </td>
                 <td class="c-name">
                   <button type="button" class="name" onclick={() => openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`)}>{name(m)}</button>
-                  {#if !m.subscribed}<span class="note">{m.installed ? t("Unsubscribed: Steam deletes it once DayZ isn't running") : t("Unsubscribed")}</span>
+                  {#if !m.subscribed}<span class="note">{m.installed ? t("Unsubscribed · files still on disk") : t("Unsubscribed")}</span>
                   {:else if users.length}<span class="note">{`Used by ${users[0].name}${users.length > 1 ? ` and ${users.length - 1} more` : ""}`}</span>
                   {:else if !lastUsed(m.id)}<span class="note">{t("Not in any of DayZ's logs on this PC")}</span>{/if}
                   {#if m.gone}<span class="warn tagline">{t("Gone or private on the Workshop: it gets no updates")}</span>{/if}
