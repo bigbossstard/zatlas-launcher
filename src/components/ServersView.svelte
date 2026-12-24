@@ -130,7 +130,7 @@
   <section class="list">
     {#if playing}
       <p class="playing">
-        <span>In DayZ on <button type="button" onclick={() => (selected = playing.id)} oncontextmenu={(e) => menu.show(e, serverMenu(playing), { title: playing.name })}>{playing.name}</button></span>
+        <span>{t("In DayZ on")} <button type="button" onclick={() => (selected = playing.id)} oncontextmenu={(e) => menu.show(e, serverMenu(playing), { title: playing.name })}>{playing.name}</button></span>
         {#if live.now?.dayzStarted}<span class="note">since {since(live.now.dayzStarted)}</span>{/if}
       </p>
     {/if}
@@ -170,11 +170,11 @@
       </div>
       {#if facets}
         <div class="totals">
-          <span class="note">{`${facets.withPlayers.toLocaleString()} servers with players · ${facets.empty.toLocaleString()} empty · ${facets.hidden.toLocaleString()} hidden as fake · ${facets.players.toLocaleString()} players`}</span>
+          <span class="note">{t("{withPlayers} servers with players · {empty} empty · {hidden} hidden as fake · {players} players", { withPlayers: facets.withPlayers.toLocaleString(), empty: facets.empty.toLocaleString(), hidden: facets.hidden.toLocaleString(), players: facets.players.toLocaleString() })}</span>
           {#if facets.hidden > 0 && !favView}
             <label class="toggle">
               <input type="checkbox" bind:checked={showFake} />
-              <span>{`Show the ${facets.hidden.toLocaleString()} hidden listings (empty copies and fake listings)`}</span>
+              <span>{t("Show the {count} hidden listings (empty copies and fake listings)", { count: facets.hidden.toLocaleString() })}</span>
             </label>
           {/if}
           <label class="toggle">
@@ -194,14 +194,14 @@
         <p class="empty note">{favView ? t("No favourites yet: press the star on a server to keep it here.") : filtered() ? t("No server matches with these filters.") : t("No server matches.")}</p>
         {#if unfiltered}
           <p class="hint">
-            <span>{`${unfiltered.toLocaleString()} server${unfiltered === 1 ? "" : "s"} match “${q.trim()}” without the filters.`}</span>
+            <span>{t("{count} servers match “{query}” without the filters.", { count: unfiltered.toLocaleString(), query: q.trim() })}</span>
             <Button small onclick={clearFilters}>{t("Clear filters")}</Button>
           </p>
         {/if}
       {:else}
         <p class="count note">
-          {favView ? `${items.length} of ${favourites.list.length} favourites online` : `${total.toLocaleString()} server${total === 1 ? "" : "s"}`}
-          {#if hiddenByPing}{` · ${hiddenByPing} of those loaded hidden: ping over ${maxPing} ms or no answer`}{/if}
+          {favView ? t("{online} of {total} favourites online", { online: items.length, total: favourites.list.length }) : t("{count} servers", { count: total.toLocaleString() })}
+          {#if hiddenByPing}{t(" · {count} loaded servers hidden: ping over {ping} ms or no answer", { count: hiddenByPing, ping: maxPing })}{/if}
         </p>
         <table>
           <thead>
@@ -222,9 +222,9 @@
                   </div>
                   <div class="tags">
                     <span>{s.firstPerson ? "1PP" : "3PP"}</span>
-                    <span>{s.modded ? (s.modCount ? `${s.modCount} mods` : "Modded") : "Vanilla"}</span>
+                    <span>{s.modded ? (s.modCount ? t("{count} mods", { count: s.modCount }) : "Modded") : "Vanilla"}</span>
                     {#if s.password}<span title={t("Needs a password to join")}>{t("Password")}</span>{/if}
-                    {#if s.queue > 0}<span class="warn">Queue {s.queue}</span>{/if}
+                    {#if s.queue > 0}<span class="warn">{t("Queue {count}", { count: s.queue })}</span>{/if}
                     {#if s.farm}<span class="fake" title={FAKE_NOTE}>{t("Likely fake")}</span>{/if}
                     {#if !sameVersion(s.version, local)}<span class="warn" title={t("This PC has DayZ {version}", { version: local ?? "" })}>Version {s.version}</span>{/if}
                   </div>
@@ -235,7 +235,7 @@
                   {:else}
                     {#key pings.refreshed(s.id)}
                       <button type="button" class="ping {ms === null ? 'none' : pingTone(ms)}" class:busy={pings.busy(s.id)} class:flash={pings.refreshed(s.id) > 0}
-                        title={ms === null ? "No answer. Press to try again" : "Press to ping again"}
+                        title={ms === null ? t("No answer. Press to try again") : t("Press to ping again")}
                         onclick={(e) => { e.stopPropagation(); pings.measure([s], true); }}>{ms === null ? "–" : `${ms} ms`}</button>
                     {/key}
                   {/if}
@@ -254,7 +254,7 @@
           </tbody>
         </table>
         {#if items.length && !shown.length}
-          <p class="empty note">{`None of the ${items.length} servers loaded so far has a ping up to ${maxPing} ms.`}</p>
+          <p class="empty note">{t("None of the {count} servers loaded so far has a ping up to {ping} ms.", { count: items.length, ping: maxPing })}</p>
         {/if}
         {#if !favView && items.length < total}
           <p class="more"><Button loading={more} onclick={() => load(items.length)}>{t("Show more")}</Button></p>
