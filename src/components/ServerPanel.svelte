@@ -191,7 +191,7 @@
             {#if cleanupPlan.removable.some((m) => m.size > 0)}
               ({bytes(cleanupPlan.removable.reduce((size, m) => size + m.size, 0))} on disk)
             {/if}.
-            {t("Steam removes their files after DayZ is closed.")}
+            {t("Zatlas removes and verifies the Workshop folders after Steam confirms unsubscribe and DayZ/BattlEye are closed.")}
           </p>
         {:else}
           <p>{t("No subscribed mods unique to this server were found. Nothing will be unsubscribed.")}</p>
@@ -208,7 +208,7 @@
           {t("Protection covers other servers found in Zatlas' join history and DZSA's recent joins and favourites. Servers absent from both histories, or played through other launchers, may still use these mods.")}
         </p>
         {#if cleanupPlan.removable.length && live.now?.dayzStarted}
-          <p class="warn">{t("Close DayZ before cleaning so Steam can safely remove the files.")}</p>
+          <p class="warn">{t("Close DayZ and BattlEye before Zatlas removes the files.")}</p>
         {/if}
         <div class="buttons">
           <Button small disabled={cleaning} onclick={() => (cleanupPlan = null)}>{t("Cancel")}</Button>
