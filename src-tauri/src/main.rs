@@ -139,7 +139,7 @@ async fn workshop_mods() -> Result<Vec<mods::WorkshopMod>, String> {
     blocking(mods::list).await
 }
 
-/// A preview of the mods that can be removed for one server. protected_ids are mods retained by other Zatlas servers.
+/// A preview of the mods that can be removed for one server. protected_ids are mods retained by other known servers.
 #[tauri::command]
 async fn server_cleanup_plan(
     id: String,
@@ -149,7 +149,7 @@ async fn server_cleanup_plan(
     blocking(move || mods::server_cleanup_plan(&id, &historical_ids, &protected_ids)).await
 }
 
-/// Unsubscribes from one server's unique mods without touching subscriptions retained by other Zatlas servers.
+/// Unsubscribes from one server's unique mods without touching subscriptions retained by other known servers.
 #[tauri::command]
 async fn cleanup_server_mods(
     core: Shared<'_>,
