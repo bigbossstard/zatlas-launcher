@@ -97,7 +97,7 @@ impl StatusReader {
                 .min()
         };
         let steam_running = started("steam.exe").is_some();
-        let dayz_started = started(GAME_EXE).or_else(|| started(BE_EXE));
+        let dayz_started = started(GAME_EXE);
         let dir = dayz_dir();
         let dayz_version = dir.as_ref().and_then(|d| {
             if self.version.as_ref().is_none_or(|(known, _)| known != d) {
