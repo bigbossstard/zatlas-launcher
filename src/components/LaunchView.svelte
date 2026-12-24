@@ -8,29 +8,30 @@
   import { mapName } from "../lib/format";
   import { joining } from "../lib/joining.svelte";
   import Button from "./Button.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { launch, onagain }: { launch: Launch | null; onagain: () => void } = $props();
 
   type Key = Launch["steps"][number]["key"];
-  const LABEL: Record<Key, string> = {
-    battleye: "BattlEye starts DayZ",
-    game: "DayZ starts",
-    window: "The game window opens",
-    scripts: "The game and its mods load",
-    connecting: "Connects to the server",
-    ingame: "In game",
-  };
+  const LABEL: Record<Key, string> = $derived({
+    battleye: t("BattlEye starts DayZ"),
+    game: t("DayZ starts"),
+    window: t("The game window opens"),
+    scripts: t("The game and its mods load"),
+    connecting: t("Connects to the server"),
+    ingame: t("In game"),
+  });
   /** what's normal while a step is the current one */
-  const NORMAL: Partial<Record<Key, string>> = {
-    window: "Usually about 20 s, with no window while it reads its files.",
-    scripts: "Longer with many mods.",
-    connecting: "Then the map loads; a login queue makes this wait longer.",
-  };
+  const NORMAL: Partial<Record<Key, string>> = $derived({
+    window: t("Usually about 20 s, with no window while it reads its files."),
+    scripts: t("Longer with many mods."),
+    connecting: t("Then the map loads; a login queue makes this wait longer."),
+  });
 
   const steps = $derived(launch?.steps ?? []);
   // the step being worked on: the first one not reached yet
   const current = $derived(launch?.state === "running" ? steps.find((s) => s.at === null)?.key : undefined);
-  const label = (key: Key) => (key === "connecting" && launch?.map ? `Connected, loading ${mapName(launch.map)}` : LABEL[key]);
+  const label = (key: Key) => (key === "connecting" && launch?.map ? t("Connected, loading {map}", { map: mapName(launch.map) }) : LABEL[key]);
   const took = (i: number) => {
     const at = steps[i].at;
     if (at === null || i === 0) return "";
@@ -45,7 +46,7 @@
 </script>
 
 {#if !launch}
-  <p>Starting DayZ…</p>
+  <p>{t("Starting DayZ…")}</p>
 {:else}
   <ol class="steps">
     {#each steps as s, i (s.key)}
@@ -65,21 +66,21 @@
 
   {#if launch.state === "ingame"}
     <p>{`In game on ${launch.name}, ${launch.elapsed} s after the start.`}</p>
-    <div class="buttons"><Button primary onclick={() => joining.close()}>Done</Button></div>
+    <div class="buttons"><Button primary onclick={() => joining.close()}>{t("Done")}</Button></div>
   {:else if launch.state === "failed"}
     <div class="box bad">
       <p>{launch.problem}</p>
       {#if launch.detail}<p class="note">{`DayZ's crash log: ${launch.detail}`}</p>{/if}
     </div>
     <div class="buttons">
-      <Button onclick={() => api.openLogs()}>DayZ's logs</Button>
-      {#if launch.gameRunning}<Button onclick={() => api.closeGame()}>Close DayZ</Button>{/if}
-      <Button primary onclick={onagain}>Join again</Button>
+      <Button onclick={() => api.openLogs()}>{t("DayZ's logs")}</Button>
+      {#if launch.gameRunning}<Button onclick={() => api.closeGame()}>{t("Close DayZ")}</Button>{/if}
+      <Button primary onclick={onagain}>{t("Join again")}</Button>
     </div>
   {:else}
     <div class="buttons">
-      <Button onclick={() => api.closeGame()}>Close DayZ</Button>
-      <Button onclick={() => joining.close()}>Hide</Button>
+      <Button onclick={() => api.closeGame()}>{t("Close DayZ")}</Button>
+      <Button onclick={() => joining.close()}>{t("Hide")}</Button>
     </div>
   {/if}
 {/if}

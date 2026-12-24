@@ -1,41 +1,64 @@
 <script lang="ts">
-  /** Launch settings (the in-game name and more launch parameters), and where DayZ and the mod links are. */
+  /** Launch settings, interface language, local history sources, and the DayZ installation. */
   import { onMount } from "svelte";
   import { api, message, type Settings } from "../lib/api";
   import { live } from "../lib/status.svelte";
+  import { dzsaHistory } from "../lib/dzsa.svelte";
+  import { i18n, languages, setLocale, t, type Locale } from "../lib/i18n.svelte";
   import Button from "./Button.svelte";
 
   let s = $state<Settings>({ name: "", params: "" });
   let note = $state("");
   let saving = $state(false);
 
-  onMount(() => { api.getSettings().then((x) => (s = x)).catch((e) => (note = message(e))); });
+  onMount(() => {
+    api.getSettings().then((x) => (s = x)).catch((e) => (note = message(e)));
+    void dzsaHistory.refresh();
+  });
 
   async function save() {
     saving = true;
-    try { await api.setSettings($state.snapshot(s)); note = "Saved."; } catch (e) { note = message(e); } finally { saving = false; }
+    try { await api.setSettings($state.snapshot(s)); note = t("Saved."); } catch (e) { note = message(e); } finally { saving = false; }
   }
 </script>
 
 <div class="view">
   <form class="inner" onsubmit={(e) => { e.preventDefault(); save(); }}>
-    <h2 class="plate">Launch</h2>
-    <label>In-game name <span class="note">(empty keeps DayZ's own)</span>
+    <h2 class="plate">{t("Language")}</h2>
+    <label>{t("Interface language")}
+      <select class="field" value={i18n.locale} onchange={(e) => setLocale(e.currentTarget.value as Locale)}>
+        {#each languages as language (language.value)}
+          <option value={language.value}>{language.label}</option>
+        {/each}
+      </select>
+    </label>
+
+    <h2 class="plate">{t("Launch")}</h2>
+    <label>{t("In-game name")} <span class="note">{t("(empty keeps DayZ's own)")}</span>
       <input class="field" bind:value={s.name} maxlength="40" autocomplete="off" />
     </label>
-    <label>More launch parameters <span class="note">e.g. <code>-nosplash -skipIntro -world=empty</code></span>
+    <label>{t("More launch parameters")} <span class="note">{t("e.g.")} <code>-nosplash -skipIntro -world=empty</code></span>
       <input class="field" bind:value={s.params} autocomplete="off" spellcheck="false" />
     </label>
-    <div class="buttons"><Button primary type="submit" loading={saving}>Save</Button>{#if note}<span class="note">{note}</span>{/if}</div>
+    <div class="buttons"><Button primary type="submit" loading={saving}>{t("Save")}</Button>{#if note}<span class="note">{note}</span>{/if}</div>
 
-    <h2 class="plate">This PC</h2>
+    <h2 class="plate">{t("Server history")}</h2>
+    {#if dzsaHistory.loading}
+      <p class="note">{t("Loading DZSA data…")}</p>
+    {:else if dzsaHistory.data.installed}
+      <p class="note">{t("DZSA was detected: {recent} recent joins and {favorites} favourites. Their mods are included in cleanup protection.", { recent: dzsaHistory.data.recentCount, favorites: dzsaHistory.data.favoriteCount })}</p>
+    {:else}
+      <p class="note">{t("DZSA was not detected. Zatlas will use its own join history only.")}</p>
+    {/if}
+
+    <h2 class="plate">{t("This PC")}</h2>
     <dl>
-      <dt>DayZ</dt><dd>{live.now?.dayzDir ?? "not found"}</dd>
-      <dt>Version</dt><dd>{live.now?.dayzVersion ?? "–"}</dd>
-      <dt>Mod links</dt><dd>{live.now?.dayzDir ? `${live.now.dayzDir}\\!zatlas` : "–"}</dd>
+      <dt>DayZ</dt><dd>{live.now?.dayzDir ?? t("not found")}</dd>
+      <dt>{t("Version")}</dt><dd>{live.now?.dayzVersion ?? "–"}</dd>
+      <dt>{t("Mod links")}</dt><dd>{live.now?.dayzDir ? live.now.dayzDir + "\\!zatlas" : "–"}</dd>
     </dl>
-    <p class="note">Joining links each server's mods from Steam's Workshop folder into <code>!zatlas</code> and starts DayZ with them. Nothing is copied, and the links can be deleted at any time.</p>
-    <p class="note">Zatlas connects to Steam as DayZ only while it downloads mods for a join and while the Friends tab is open; Steam then shows you as playing DayZ.</p>
+    <p class="note">{t("Joining links each server's mods from Steam's Workshop folder into")} <code>!zatlas</code> {t("and starts DayZ with them. Nothing is copied, and the links can be deleted at any time.")}</p>
+    <p class="note">{t("Zatlas connects to Steam as DayZ only while it downloads mods for a join and while the Friends tab is open; Steam then shows you as playing DayZ.")}</p>
   </form>
 </div>
 

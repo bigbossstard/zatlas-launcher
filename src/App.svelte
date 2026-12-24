@@ -12,14 +12,17 @@
   import StatusChips from "./components/StatusChips.svelte";
   import Wordmark from "./components/Wordmark.svelte";
   import { api } from "./lib/api";
+  import { dzsaHistory } from "./lib/dzsa.svelte";
   import { joining } from "./lib/joining.svelte";
   import { live } from "./lib/status.svelte";
+  import { t } from "./lib/i18n.svelte";
 
   type Tab = "servers" | "mods" | "friends" | "settings";
   let tab = $state<Tab>("servers");
-  const TABS: [Tab, string][] = [["servers", "Servers"], ["mods", "Mods"], ["friends", "Friends"], ["settings", "Settings"]];
+  const TABS: [Tab, string][] = $derived([["servers" as Tab, t("Servers")], ["mods" as Tab, t("Mods")], ["friends" as Tab, t("Friends")], ["settings" as Tab, t("Settings")]]);
 
   live.start();
+  void dzsaHistory.refresh();
 
   function invited(id: string) {
     tab = "servers";
@@ -41,7 +44,7 @@
 <div class="shell" inert={!!joining.target}>
   <header class="top">
     <Wordmark />
-    <nav aria-label="Views">
+    <nav aria-label={t("Views")}>
       {#each TABS as [key, label] (key)}
         <button type="button" aria-current={tab === key ? "page" : undefined} onclick={() => (tab = key)}>{label}</button>
       {/each}
@@ -49,7 +52,7 @@
     {#if joining.busy && !joining.target && joining.progress}
       {@const p = joining.progress}
       <button type="button" class="busy" onclick={() => joining.open(p.id, p.name)}>
-        {p.phase === "waiting" ? `Waiting for a slot on ${p.name}${p.slots ? ` · ${p.slots.players}/${p.slots.max}` : ""}` : `Joining ${p.name}…`}
+        {p.phase === "waiting" ? t("Waiting for a slot on {name}{slots}", { name: p.name, slots: p.slots ? ` · ${p.slots.players}/${p.slots.max}` : "" }) : t("Joining {name}…", { name: p.name })}
       </button>
     {:else if joining.launch && !joining.target && (joining.starting || joining.launch.state === "failed")}
       {@const l = joining.launch}

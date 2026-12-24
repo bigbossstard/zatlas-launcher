@@ -143,6 +143,21 @@ export interface ServerCleanupResult {
 export interface ItemProgress { state: number; done: number; total: number }
 export const ITEM = { subscribed: 1, installed: 4, needsUpdate: 8, downloading: 16, pending: 32 } as const;
 
+export interface DzsaServerHistory {
+  id: string;
+  name: string;
+  at: number;
+  mods: number[];
+  recent: boolean;
+  favorite: boolean;
+}
+export interface DzsaHistory {
+  installed: boolean;
+  servers: DzsaServerHistory[];
+  recentCount: number;
+  favoriteCount: number;
+}
+
 export interface Settings { name: string; params: string }
 
 /** A server's ping in milliseconds, or null when it didn't answer */
@@ -172,6 +187,8 @@ export const api = {
   /** opens a web link in the browser */
   openLink: (url: string) => invoke<void>("open_link", { url }),
   workshopMods: () => invoke<WorkshopMod[]>("workshop_mods"),
+  /** Reads DZSA settings and its cached server list; never writes to the DZSA directory. */
+  dzsaHistory: () => invoke<DzsaHistory>("dzsa_history"),
   modProgress: (ids: number[]) => invoke<ItemProgress[]>("mod_progress", { ids }),
   updateMods: (ids: number[]) => invoke<void>("update_mods", { ids }),
   subscribeMods: (ids: number[]) => invoke<void>("subscribe_mods", { ids }),

@@ -2,24 +2,25 @@
   /** Steam and DayZ in a word each, top right: running or not, signed in, the game's version, how long it has run. */
   import { since } from "../lib/format";
   import { live } from "../lib/status.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   const s = $derived(live.now);
   const steam = $derived.by(() => {
-    if (!s) return { tone: "idle", text: "Steam…" };
-    if (!s.steamRunning) return { tone: "bad", text: "Steam isn't running" };
-    if (!s.steamSignedIn) return { tone: "warn", text: "Steam: not signed in" };
-    return { tone: "ok", text: s.steamConnected ? "Steam · connected as DayZ" : "Steam" };
+    if (!s) return { tone: "idle", text: t("Steam…") };
+    if (!s.steamRunning) return { tone: "bad", text: t("Steam isn't running") };
+    if (!s.steamSignedIn) return { tone: "warn", text: t("Steam: not signed in") };
+    return { tone: "ok", text: s.steamConnected ? t("Steam · connected as DayZ") : "Steam" };
   });
   const dayz = $derived.by(() => {
-    if (!s) return { tone: "idle", text: "DayZ…" };
-    if (!s.dayzDir) return { tone: "bad", text: "DayZ isn't installed" };
-    if (s.dayzStarted) return { tone: "ok", text: `DayZ running · ${since(s.dayzStarted)}` };
-    return { tone: "idle", text: `DayZ ${s.dayzVersion ?? ""}`.trim() };
+    if (!s) return { tone: "idle", text: t("DayZ…") };
+    if (!s.dayzDir) return { tone: "bad", text: t("DayZ isn't installed") };
+    if (s.dayzStarted) return { tone: "ok", text: t("DayZ running · {time}", { time: since(s.dayzStarted) }) };
+    return { tone: "idle", text: t("DayZ {version}", { version: s.dayzVersion ?? "" }).trim() };
   });
 </script>
 
 <div class="chips">
-  <span class="chip {steam.tone}" title={s?.steamConnected ? "While Zatlas is connected, Steam shows you as playing DayZ" : undefined}><i></i>{steam.text}</span>
+  <span class="chip {steam.tone}" title={s?.steamConnected ? t("While Zatlas is connected, Steam shows you as playing DayZ") : undefined}><i></i>{steam.text}</span>
   <span class="chip {dayz.tone}" title={s?.dayzDir ?? undefined}><i></i>{dayz.text}</span>
 </div>
 

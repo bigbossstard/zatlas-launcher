@@ -7,6 +7,7 @@
 mod a2s;
 mod api;
 mod dayz;
+mod dzsa;
 mod friends;
 mod invite;
 mod join;
@@ -126,13 +127,19 @@ fn cancel_join(core: Shared<'_>) {
     core.joins.cancel();
 }
 
+/// DZSA's local server history and favourites, read without changing DZSA's files.
+#[tauri::command]
+async fn dzsa_history() -> Result<dzsa::History, String> {
+    blocking(dzsa::read).await
+}
+
 /// The Mods tab's list (no Steam connection needed).
 #[tauri::command]
 async fn workshop_mods() -> Result<Vec<mods::WorkshopMod>, String> {
     blocking(mods::list).await
 }
 
-/// A preview of the mods that can be removed for one server. protected_ids are mods retained by other Zatlas servers.
+/// A preview of the mods that can be removed for one server. protected_ids are mods retained by other known servers.
 #[tauri::command]
 async fn server_cleanup_plan(
     id: String,
@@ -142,7 +149,7 @@ async fn server_cleanup_plan(
     blocking(move || mods::server_cleanup_plan(&id, &historical_ids, &protected_ids)).await
 }
 
-/// Unsubscribes from one server's unique mods without touching subscriptions retained by other Zatlas servers.
+/// Unsubscribes from one server's unique mods without touching subscriptions retained by other known servers.
 #[tauri::command]
 async fn cleanup_server_mods(
     core: Shared<'_>,
@@ -320,6 +327,7 @@ fn main() {
             close_game,
             friends,
             workshop_mods,
+            dzsa_history,
             server_cleanup_plan,
             cleanup_server_mods,
             mod_progress,

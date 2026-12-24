@@ -11,6 +11,7 @@
   import { bytes, day } from "../lib/format";
   import { history } from "../lib/history.svelte";
   import Button from "./Button.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   /** Mods unsubscribed from here: id → when (unix seconds). Steam's file only says so later, so until then these count
       as unsubscribed (for a day at most, in case they were subscribed again somewhere else). */
@@ -33,12 +34,12 @@
   let sort = $state<Sort>("updates");
   /** 1: the column's own order (names A–Z; sizes and dates biggest or newest first), -1: the other way round */
   let dir = $state<1 | -1>(1);
-  const COLUMNS: { key: Sort; label: string; cls: string }[] = [
-    { key: "name", label: "Mod", cls: "" },
-    { key: "size", label: "Size", cls: "c-num" },
-    { key: "version", label: "Version", cls: "" },
-    { key: "used", label: "Last used", cls: "" },
-  ];
+  const COLUMNS: { key: Sort; label: string; cls: string }[] = $derived([
+    { key: "name", label: t("Mod"), cls: "" },
+    { key: "size", label: t("Size"), cls: "c-num" },
+    { key: "version", label: t("Version"), cls: "" },
+    { key: "used", label: t("Last used"), cls: "" },
+  ]);
   let chosen = $state.raw<Set<number>>(new Set());
   let confirming = $state(false);
   let unsubscribing = $state(false);
@@ -188,40 +189,40 @@
   }
 
   const progress = (p: ItemProgress | null | undefined) =>
-    !p ? "Asking Steam…" : p.total ? `${Math.round((p.done / p.total) * 100)}% of ${bytes(p.total)}` : "Waiting for Steam…";
+    !p ? t("Asking Steam…") : p.total ? `${Math.round((p.done / p.total) * 100)}% of ${bytes(p.total)}` : t("Waiting for Steam…");
 </script>
 
 <div class="view">
   <div class="inner">
     {#if error}<p class="danger">{error}</p>{/if}
     {#if !mods}
-      {#if !error}<p class="note">Reading Steam's Workshop files…</p>{/if}
+      {#if !error}<p class="note">{t("Reading Steam's Workshop files…")}</p>{/if}
     {:else}
       <header class="sum">
-        <p><b>{subscribed.length} mods</b> · {bytes(onDisk)} on disk · {stale.length ? `${stale.length} with an update` : "all up to date"}</p>
+        <p><b>{t("Subscribed mods: {count}", { count: subscribed.length })}</b> · {bytes(onDisk)} on disk · {stale.length ? `${t("{count} with an update", { count: stale.length })}` : t("all up to date")}</p>
         {#if pendingDelete.length}
-          <p class="pending note">{`${pendingDelete.length} unsubscribed (${bytes(pendingDelete.reduce((n, m) => n + m.size, 0))}): Steam deletes them once DayZ isn't running.`}</p>
+          <p class="pending note">{t("{count} unsubscribed ({size}): Steam deletes them once DayZ isn't running.", { count: pendingDelete.length, size: bytes(pendingDelete.reduce((n, m) => n + m.size, 0)) })}</p>
         {/if}
         <div class="buttons">
-          {#if stale.length}<Button primary onclick={() => update(stale.map((m) => m.id))}>{`Update all (${stale.length})`}</Button>{/if}
-          {#if pendingDelete.length}<Button loading={undoing} onclick={() => undo(pendingDelete.map((m) => m.id))}>{`Subscribe again (${pendingDelete.length})`}</Button>{/if}
-          <Button onclick={load}>Refresh</Button>
+          {#if stale.length}<Button primary onclick={() => update(stale.map((m) => m.id))}>{t("Update all ({count})", { count: stale.length })}</Button>{/if}
+          {#if pendingDelete.length}<Button loading={undoing} onclick={() => undo(pendingDelete.map((m) => m.id))}>{t("Subscribe again ({count})", { count: pendingDelete.length })}</Button>{/if}
+          <Button onclick={load}>{t("Refresh")}</Button>
         </div>
       </header>
 
       <div class="tools">
-        <input class="field search" type="search" placeholder="Find a mod" bind:value={q} aria-label="Find a mod" />
-        <select class="field" value={sort} onchange={(e) => { sort = e.currentTarget.value as Sort; dir = 1; }} aria-label="Sort">
-          <option value="updates">Updates first</option>
-          <option value="name">Name</option>
-          <option value="size">Size</option>
-          <option value="version">Version</option>
-          <option value="used">Last used</option>
+        <input class="field search" type="search" placeholder={t("Find a mod")} bind:value={q} aria-label={t("Find a mod")} />
+        <select class="field" value={sort} onchange={(e) => { sort = e.currentTarget.value as Sort; dir = 1; }} aria-label={t("Sort")}>
+          <option value="updates">{t("Updates first")}</option>
+          <option value="name">{t("Name")}</option>
+          <option value="size">{t("Size")}</option>
+          <option value="version">{t("Version")}</option>
+          <option value="used">{t("Last used")}</option>
         </select>
         {#if chosen.size}
-          <span class="note">{`${chosen.size} chosen`}</span>
-          <Button small onclick={() => update(chosenMods.filter(needsUpdate).map((m) => m.id))} disabled={!chosenMods.some(needsUpdate)}>Update</Button>
-          <Button small onclick={() => (confirming = true)}>Unsubscribe</Button>
+          <span class="note">{t("{count} chosen", { count: chosen.size })}</span>
+          <Button small onclick={() => update(chosenMods.filter(needsUpdate).map((m) => m.id))} disabled={!chosenMods.some(needsUpdate)}>{t("Update")}</Button>
+          <Button small onclick={() => (confirming = true)}>{t("Unsubscribe")}</Button>
         {/if}
       </div>
 
@@ -235,19 +236,19 @@
             {#if gone.length}<span class="warn">{` ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} gone from the Workshop and can't be downloaded again.`}</span>{/if}
           </p>
           <div class="buttons">
-            <Button small onclick={() => (confirming = false)}>Cancel</Button>
-            <Button small primary loading={unsubscribing} onclick={unsubscribe}>Unsubscribe</Button>
+            <Button small onclick={() => (confirming = false)}>{t("Cancel")}</Button>
+            <Button small primary loading={unsubscribing} onclick={unsubscribe}>{t("Unsubscribe")}</Button>
           </div>
         </div>
       {/if}
 
       {#if !shown.length}
-        <p class="note">{mods.length ? "No mod matches." : "No Workshop mods for DayZ on this PC yet."}</p>
+        <p class="note">{mods.length ? t("No mod matches.") : t("No Workshop mods for DayZ on this PC yet.")}</p>
       {:else}
         <table>
           <thead>
             <tr>
-              <th class="c-pick"><input type="checkbox" checked={allChosen} disabled={!choosable.length} onchange={(e) => chooseAll(e.currentTarget.checked)} aria-label="Choose all" /></th>
+              <th class="c-pick"><input type="checkbox" checked={allChosen} disabled={!choosable.length} onchange={(e) => chooseAll(e.currentTarget.checked)} aria-label={t("Choose all")} /></th>
               {#each COLUMNS as c (c.key)}
                 {@const by = ariaSort(c.key)}
                 <th class={c.cls} aria-sort={by}>
@@ -265,36 +266,36 @@
               {@const p = updating.get(m.id)}
               <tr class:off={!m.subscribed}>
                 <td class="c-pick">
-                  {#if m.subscribed}<input type="checkbox" checked={chosen.has(m.id)} onchange={(e) => choose(m.id, e.currentTarget.checked)} aria-label="Choose {name(m)}" />{/if}
+                  {#if m.subscribed}<input type="checkbox" checked={chosen.has(m.id)} onchange={(e) => choose(m.id, e.currentTarget.checked)} aria-label={t("Choose {name}", { name: name(m) })} />{/if}
                 </td>
                 <td class="c-name">
                   <button type="button" class="name" onclick={() => openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`)}>{name(m)}</button>
-                  {#if !m.subscribed}<span class="note">{m.installed ? "Unsubscribed: Steam deletes it once DayZ isn't running" : "Unsubscribed"}</span>
+                  {#if !m.subscribed}<span class="note">{m.installed ? t("Unsubscribed: Steam deletes it once DayZ isn't running") : t("Unsubscribed")}</span>
                   {:else if users.length}<span class="note">{`Used by ${users[0].name}${users.length > 1 ? ` and ${users.length - 1} more` : ""}`}</span>
-                  {:else if !lastUsed(m.id)}<span class="note">Not in any of DayZ's logs on this PC</span>{/if}
-                  {#if m.gone}<span class="warn tagline">Gone or private on the Workshop: it gets no updates</span>{/if}
+                  {:else if !lastUsed(m.id)}<span class="note">{t("Not in any of DayZ's logs on this PC")}</span>{/if}
+                  {#if m.gone}<span class="warn tagline">{t("Gone or private on the Workshop: it gets no updates")}</span>{/if}
                 </td>
                 <td class="c-num">{m.size ? bytes(m.size) : "–"}</td>
                 <td class="c-ver">
                   {#if updating.has(m.id)}
                     <span class="note">{progress(p)}</span>
                     <span class="bar"><i style:width="{p?.total ? (p.done / p.total) * 100 : 0}%"></i></span>
-                  {:else if m.subscribed && !m.installed}<span class="warn">Not downloaded</span>
-                  {:else}{day(m.updated)}{#if needsUpdate(m)}<span class="badge">Update</span>{/if}{/if}
+                  {:else if m.subscribed && !m.installed}<span class="warn">{t("Not downloaded")}</span>
+                  {:else}{day(m.updated)}{#if needsUpdate(m)}<span class="badge">{t("Update")}</span>{/if}{/if}
                 </td>
                 <td class="c-used note">{lastUsed(m.id) ? day(lastUsed(m.id)) : "–"}</td>
                 <td class="c-act">
                   {#if m.subscribed && needsUpdate(m) && !updating.has(m.id)}
-                    <Button small onclick={() => update([m.id])}>{m.installed ? "Update" : "Download"}</Button>
+                    <Button small onclick={() => update([m.id])}>{m.installed ? t("Update") : t("Download")}</Button>
                   {:else if !m.subscribed && m.installed}
-                    <Button small loading={undoing} onclick={() => undo([m.id])}>Undo</Button>
+                    <Button small loading={undoing} onclick={() => undo([m.id])}>{t("Undo")}</Button>
                   {/if}
                 </td>
               </tr>
             {/each}
           </tbody>
         </table>
-        <p class="note foot">Updating and unsubscribing connect to Steam as DayZ for a moment, so Steam shows you as playing DayZ until it's done.</p>
+        <p class="note foot">{t("Updating and unsubscribing connect to Steam as DayZ for a moment, so Steam shows you as playing DayZ until it's done.")}</p>
       {/if}
     {/if}
   </div>
