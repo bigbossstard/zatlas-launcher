@@ -3,7 +3,7 @@
 const KEY = "zatlas.joins";
 const MAX = 100;
 
-export interface Joined { id: string; name: string; at: number; mods: number[]; cleaned?: boolean }
+export interface Joined { id: string; name: string; at: number; mods: number[]; cleaned?: boolean; source?: "zatlas" | "dzsa" }
 
 class History {
   list = $state.raw<Joined[]>(read());
@@ -11,6 +11,25 @@ class History {
   add(id: string, name: string, mods: number[]) {
     const at = Math.floor(Date.now() / 1000);
     this.list = [{ id, name, at, mods }, ...this.list.filter((j) => j.id !== id)].slice(0, MAX);
+    try { localStorage.setItem(KEY, JSON.stringify(this.list)); } catch { /* kept for this session only */ }
+  }
+
+  /** Persist DZSA's personal server associations so they remain protected after DZSA rotates its recent-join list. */
+  importDzsa(servers: { id: string; name: string; at: number; mods: number[] }[]) {
+    const current = new Map(this.list.map((entry) => [entry.id, entry]));
+    for (const imported of servers) {
+      const previous = current.get(imported.id);
+      const newerVisit = imported.at > (previous?.at ?? 0);
+      current.set(imported.id, {
+        id: imported.id,
+        name: imported.name,
+        at: Math.max(imported.at, previous?.at ?? 0),
+        mods: [...new Set([...(previous?.mods ?? []), ...imported.mods])],
+        cleaned: previous?.cleaned === true && !newerVisit,
+        source: "dzsa",
+      });
+    }
+    this.list = [...current.values()].sort((a, b) => b.at - a.at).slice(0, MAX);
     try { localStorage.setItem(KEY, JSON.stringify(this.list)); } catch { /* kept for this session only */ }
   }
 
