@@ -66,7 +66,16 @@
     try {
       fromSteam = await api.workshopMods();
       error = "";
-      // forget the mods that Steam's file now lists as unsubscribed, or not at all
+      // ACF can lag behind Steam. Reconcile Zatlas' verified overrides against live UGC subscription state.
+      const overrides = [...workshopOverrides.ids];
+      if (overrides.length) {
+        try {
+          const states = await api.modProgress(overrides);
+          const resubscribed = states.flatMap((item, index) => item.state & ITEM.subscribed ? [overrides[index]] : []);
+          if (resubscribed.length) workshopOverrides.clear(resubscribed);
+        } catch { /* Steam may be offline; retain the last verified state and retry on the next refresh. */ }
+      }
+      // forget the old one-day compatibility markers once Steam's ACF confirms the item is no longer subscribed
       const pending = Object.entries(unsubscribedAt).filter(([id]) => fromSteam!.find((m) => m.id === Number(id))?.subscribed);
       if (pending.length !== Object.keys(unsubscribedAt).length) saveUnsubscribed(Object.fromEntries(pending));
     } catch (e) { error = message(e); }
@@ -107,10 +116,10 @@
   const subscribed = $derived((mods ?? []).filter((m) => m.subscribed));
   const subscribedOnDisk = $derived(subscribed.reduce((n, m) => n + (m.installed ? m.size : 0), 0));
   const allOnDisk = $derived((mods ?? []).reduce((n, m) => n + (m.installed ? m.size : 0), 0));
-  const pendingDeleteSize = $derived(pendingDelete.reduce((n, m) => n + m.size, 0));
   const stale = $derived(subscribed.filter(needsUpdate));
-  /** unsubscribed mods whose files Steam hasn't deleted yet */
+  /** unsubscribed mods whose files are still physically present */
   const pendingDelete = $derived((mods ?? []).filter((m) => !m.subscribed && m.installed));
+  const pendingDeleteSize = $derived(pendingDelete.reduce((n, m) => n + m.size, 0));
   const chosenMods = $derived((mods ?? []).filter((m) => chosen.has(m.id)));
   const choosable = $derived(shown.filter((m) => m.subscribed));
   const allChosen = $derived(choosable.length > 0 && choosable.every((m) => chosen.has(m.id)));
