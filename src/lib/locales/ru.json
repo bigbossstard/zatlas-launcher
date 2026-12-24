@@ -284,5 +284,7 @@
   "Removed · folder absent": "Удалено · папка отсутствует",
   "Not subscribed · folder absent": "Не подписан · папки нет",
   "{count} Workshop folders removed and verified.": "Удалено и проверено папок Workshop: {count}.",
-  "No Workshop folders were fully verified as removed. {count} items need attention.": "Не удалось полностью подтвердить удаление папок Workshop: {count} модов требуют внимания."
+  "No Workshop folders were fully verified as removed. {count} items need attention.": "Не удалось полностью подтвердить удаление папок Workshop: {count} модов требуют внимания.",
+  "Zatlas removes and verifies the Workshop folders after Steam confirms unsubscribe and DayZ/BattlEye are closed.": "После подтверждения отмены подписки Steam Zatlas удалит папки Workshop и проверит результат. DayZ и BattlEye должны быть закрыты.",
+  "Close DayZ and BattlEye before Zatlas removes the files.": "Перед удалением файлов закрой DayZ и BattlEye."
 }
