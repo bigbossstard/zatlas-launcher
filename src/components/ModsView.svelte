@@ -34,12 +34,12 @@
   let sort = $state<Sort>("updates");
   /** 1: the column's own order (names A–Z; sizes and dates biggest or newest first), -1: the other way round */
   let dir = $state<1 | -1>(1);
-  const COLUMNS: { key: Sort; label: string; cls: string }[] = [
-    { key: "name", label: "Mod", cls: "" },
-    { key: "size", label: "Size", cls: "c-num" },
-    { key: "version", label: "Version", cls: "" },
-    { key: "used", label: "Last used", cls: "" },
-  ];
+  const COLUMNS: { key: Sort; label: string; cls: string }[] = $derived([
+    { key: "name", label: t("Mod"), cls: "" },
+    { key: "size", label: t("Size"), cls: "c-num" },
+    { key: "version", label: t("Version"), cls: "" },
+    { key: "used", label: t("Last used"), cls: "" },
+  ]);
   let chosen = $state.raw<Set<number>>(new Set());
   let confirming = $state(false);
   let unsubscribing = $state(false);
