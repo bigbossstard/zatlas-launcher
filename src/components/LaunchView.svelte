@@ -13,20 +13,20 @@
   let { launch, onagain }: { launch: Launch | null; onagain: () => void } = $props();
 
   type Key = Launch["steps"][number]["key"];
-  const LABEL: Record<Key, string> = {
+  const LABEL: Record<Key, string> = $derived({
     battleye: t("BattlEye starts DayZ"),
     game: t("DayZ starts"),
     window: t("The game window opens"),
     scripts: t("The game and its mods load"),
     connecting: t("Connects to the server"),
     ingame: t("In game"),
-  };
+  });
   /** what's normal while a step is the current one */
-  const NORMAL: Partial<Record<Key, string>> = {
+  const NORMAL: Partial<Record<Key, string>> = $derived({
     window: t("Usually about 20 s, with no window while it reads its files."),
     scripts: t("Longer with many mods."),
     connecting: t("Then the map loads; a login queue makes this wait longer."),
-  };
+  });
 
   const steps = $derived(launch?.steps ?? []);
   // the step being worked on: the first one not reached yet
@@ -79,7 +79,7 @@
     </div>
   {:else}
     <div class="buttons">
-      <Button onclick={() => api.closeGame()}>Close DayZ</Button>
+      <Button onclick={() => api.closeGame()}>{t("Close DayZ")}</Button>
       <Button onclick={() => joining.close()}>{t("Hide")}</Button>
     </div>
   {/if}
