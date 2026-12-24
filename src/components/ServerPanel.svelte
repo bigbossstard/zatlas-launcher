@@ -143,7 +143,7 @@
 <aside class="panel">
   <header>
     <h2>{s?.name ?? id}</h2>
-    <button type="button" class="x" aria-label="Close" onclick={onclose}>✕</button>
+    <button type="button" class="x" aria-label={t("Close")} onclick={onclose}>✕</button>
   </header>
 
   {#if error}
@@ -160,15 +160,15 @@
     {#if s.farm}<p class="fake">{FAKE_NOTE}</p>{/if}
     {#if s.doubt.length}
       <div class="doubts">
-        <p><b>The player count may be made up:</b></p>
+        <p><b>{t("The player count may be made up:")}</b></p>
         <ul>{#each s.doubt as d (d)}<li>{DOUBT[d] ?? d}</li>{/each}</ul>
-        <p class="note">Counts are what the server reports about itself. These signals are first hints, not proof, and the server stays listed.</p>
+        <p class="note">{t("Counts are what the server reports about itself. These signals are first hints, not proof, and the server stays listed.")}</p>
       </div>
     {/if}
     <div class="buttons">
       <Button primary disabled={cleaning} onclick={() => joining.open(id, s.name)}>{t("Join")}</Button>
       <Button aria-pressed={fav} onclick={() => favourites.toggle({ id, name: s.name })}>{fav ? t("★ Favourite") : t("☆ Favourite")}</Button>
-      <Button onclick={copyInvite} title="A link for Discord or a friend: it opens this server in Zatlas">{invited ? t("Invite link copied") : t("Copy invite link")}</Button>
+      <Button onclick={copyInvite} title={t("A link for Discord or a friend: it opens this server in Zatlas")}>{invited ? t("Invite link copied") : t("Copy invite link")}</Button>
       <Button onclick={() => openUrl(`https://zatlas.app/servers?s=${encodeURIComponent(id)}`)}>{t("On zatlas.app ↗")}</Button>
       {#if detail && (detail.mods.length || history.serverMods(id).length )}
         <Button loading={loadingCleanup} disabled={loadingCleanup || cleaning} onclick={prepareCleanup}>{t("Clean server mods")}</Button>
@@ -199,7 +199,7 @@
           <p class="note">{t("{count} server entries are not subscribed on this PC and will be ignored.", { count: cleanupPlan.notSubscribed })}</p>
         {/if}
         <p class="warn">
-          Protection covers other servers found in Zatlas' join history and DZSA's recent joins and favourites. Servers absent from both histories, or played through other launchers, may still use these mods.
+          {t("Protection covers other servers found in Zatlas' join history and DZSA's recent joins and favourites. Servers absent from both histories, or played through other launchers, may still use these mods.")}
         </p>
         {#if cleanupPlan.removable.length && live.now?.dayzStarted}
           <p class="warn">{t("Close DayZ before cleaning so Steam can safely remove the files.")}</p>
@@ -222,18 +222,18 @@
       <section class="cleanup result">
         <p>
           {#if cleanupResult.removed.length}
-            { `Unsubscribed from ${cleanupResult.removed.length} mods for this server. Steam may finish deleting their files after DayZ closes.` }
+            { `Unsubscribed from {count} mods for this server. Steam may finish deleting their files after DayZ closes.` }
           {:else if cleanupResult.failed.length}
-            Couldn't unsubscribe from any of this server's unique mods.
+            {t("Couldn't unsubscribe from any of this server's unique mods.")}
           {:else}
-            No subscriptions needed to be removed for this server.
+            {t("No subscriptions needed to be removed for this server.")}
           {/if}
         </p>
         {#if cleanupResult.keptShared.length}
-          <p class="note">{`${cleanupResult.keptShared.length} shared mods were kept. They will no longer be protected by this server during future cleanups.`}</p>
+          <p class="note">{t("{count} shared mods were kept. They will no longer be protected by this server during future cleanups.", { count: cleanupResult.keptShared.length })}</p>
         {/if}
         {#if cleanupResult.failed.length}
-          <p class="warn">Some mods could not be unsubscribed:</p>
+          <p class="warn">{t("Some mods could not be unsubscribed:")}</p>
           <ul>{#each cleanupResult.failed as item (item.id)}<li>{item.name}: {item.error}</li>{/each}</ul>
         {/if}
         <div class="buttons"><Button small onclick={() => (cleanupResult = null)}>{t("Dismiss")}</Button></div>
@@ -257,20 +257,20 @@
       <dt>{t("Version")}</dt>
       <dd>{s.version}{#if !sameVersion(s.version, local)}<span class="warn">{` · this PC has ${local}`}</span>{/if}</dd>
       <dt>{t("View")}</dt><dd>{s.firstPerson ? t("First person only") : t("First and third person")}</dd>
-      {#if s.gameTime}<dt>Time</dt><dd>{s.gameTime}{s.dayAccel ? ` · days ×${s.dayAccel}, nights ×${s.nightAccel}` : ""}</dd>{/if}
+      {#if s.gameTime}<dt>{t("Time")}</dt><dd>{s.gameTime}{s.dayAccel ? ` · days ×${s.dayAccel}, nights ×${s.nightAccel}` : ""}</dd>{/if}
       <dt>BattlEye</dt><dd>{s.battleye ? t("On") : t("Off")}</dd>
-      {#if s.password != null}<dt>Password</dt><dd>{s.password ? "Needed to join" : "None"}</dd>{/if}
+      {#if s.password != null}<dt>Password</dt><dd>{s.password ? t("Needed to join") : t("None")}</dd>{/if}
     </dl>
 
     {#if detail?.server.description}
-      <h3 class="plate">About</h3>
+      <h3 class="plate">{t("About")}</h3>
       <p class="about">{#each linkify(detail.server.description) as part, i (i)}{#if part.url}<button type="button" class="link" title={part.url} onclick={() => api.openLink(part.url!)}>{part.text}</button>{:else}{part.text}{/if}{/each}</p>
     {/if}
 
-    <h3 class="plate">Players over time (claimed)</h3>
-    <div class="range" role="group" aria-label="Players over time">
-      <button type="button" aria-pressed={hours === 24} onclick={() => (hours = 24)}>24 hours</button>
-      <button type="button" aria-pressed={hours === 168} onclick={() => (hours = 168)}>7 days</button>
+    <h3 class="plate">{t("Players over time (claimed)")}</h3>
+    <div class="range" role="group" aria-label={t("Players over time")}>
+      <button type="button" aria-pressed={hours === 24} onclick={() => (hours = 24)}>{t("24 hours")}</button>
+      <button type="button" aria-pressed={hours === 168} onclick={() => (hours = 168)}>{t("7 days")}</button>
       {#if counts.length}<span class="note">{`Peak ${Math.max(...counts)} · low ${Math.min(...counts)}`}</span>{/if}
     </div>
     {#if line?.line}
@@ -310,10 +310,10 @@
             <li>
               <button type="button" class="link" onclick={() => openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`)}>{m.name}</button>
               {#if st && !st.onWorkshop}
-                <span class="tag" title="Gone or private on the Workshop, often a server-side mod. A join skips it.">Not on Workshop</span>
+                <span class="tag" title={t("Gone or private on the Workshop, often a server-side mod. A join skips it.")}>Not on Workshop</span>
               {:else if st}
                 <span class="tag" class:have={st.installed && !st.outdated} class:old={st.outdated}>
-                  {st.installed ? (st.outdated ? "Update" : "Have") : st.size ? bytes(st.size) : "Get"}
+                  {st.installed ? (st.outdated ? t("Update") : t("Have")) : st.size ? bytes(st.size) : t("Get")}
                 </span>
               {/if}
             </li>
