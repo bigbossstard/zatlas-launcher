@@ -192,7 +192,7 @@
         {/if}
         {#if cleanupPlan.shared.length}
           <p class="note">
-            {cleanupPlan.shared.length} shared {cleanupPlan.shared.length === 1 ? "mod is" : "mods are"} also used by other servers found in Zatlas or DZSA history and will be kept.
+            {t(cleanupPlan.shared.length === 1 ? "1 shared mod is also used by other servers found in Zatlas or DZSA history and will be kept." : "{count} shared mods are also used by other servers found in Zatlas or DZSA history and will be kept.", { count: cleanupPlan.shared.length })}
           </p>
         {/if}
         {#if cleanupPlan.notSubscribed}
@@ -222,7 +222,7 @@
       <section class="cleanup result">
         <p>
           {#if cleanupResult.removed.length}
-            { `Unsubscribed from {count} mods for this server. Steam may finish deleting their files after DayZ closes.` }
+            {t("Unsubscribed from {count} mods for this server. Steam may finish deleting their files after DayZ closes.", { count: cleanupResult.removed.length })}
           {:else if cleanupResult.failed.length}
             {t("Couldn't unsubscribe from any of this server's unique mods.")}
           {:else}
