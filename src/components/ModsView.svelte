@@ -237,7 +237,7 @@
           </p>
           <div class="buttons">
             <Button small onclick={() => (confirming = false)}>{t("Cancel")}</Button>
-            <Button small primary loading={unsubscribing} onclick={unsubscribe}{t("Unsubscribe")}</Button>
+            <Button small primary loading={unsubscribing} onclick={unsubscribe}>{t("Unsubscribe")}</Button>
           </div>
         </div>
       {/if}
