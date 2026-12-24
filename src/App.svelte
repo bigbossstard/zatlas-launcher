@@ -19,7 +19,7 @@
 
   type Tab = "servers" | "mods" | "friends" | "settings";
   let tab = $state<Tab>("servers");
-  const TABS: [Tab, string][] = $derived([["servers", t("Servers")], ["mods", t("Mods")], ["friends", t("Friends")], ["settings", t("Settings")]]);
+  const TABS: [Tab, string][] = $derived([["servers" as Tab, t("Servers")], ["mods" as Tab, t("Mods")], ["friends" as Tab, t("Friends")], ["settings" as Tab, t("Settings")]]);
 
   live.start();
   void dzsaHistory.refresh();
