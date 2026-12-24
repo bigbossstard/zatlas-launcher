@@ -5,6 +5,10 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+use steamworks::ItemState;
 
 use serde::Serialize;
 
@@ -132,6 +136,7 @@ pub struct ServerCleanupFailure {
     pub id: u64,
     pub name: String,
     pub error: String,
+    pub steam_subscribed: bool,
 }
 
 #[derive(Serialize)]
@@ -140,6 +145,31 @@ pub struct ServerCleanupResult {
     pub removed: Vec<ServerCleanupMod>,
     pub kept_shared: Vec<ServerCleanupMod>,
     pub failed: Vec<ServerCleanupFailure>,
+}
+
+
+/// A file-removal result is successful only when Steam's live UGC state confirms the item is unsubscribed
+/// and the exact numeric Workshop directory is verified absent on disk.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkshopRemovalOutcome {
+    pub id: u64,
+    pub name: String,
+    /// removed | already_absent | still_subscribed | download_busy | game_running |
+    /// unsubscribe_failed | verification_failed | unsafe_path | file_delete_failed
+    pub status: String,
+    pub path: String,
+    pub size: u64,
+    pub steam_subscribed: Option<bool>,
+    pub steam_downloading: Option<bool>,
+    pub folder_exists: bool,
+    pub detail: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkshopRemovalBatch {
+    pub outcomes: Vec<WorkshopRemovalOutcome>,
 }
 
 /// A server's mod, as far as this PC is concerned (the server panel and the join dialog).
@@ -169,6 +199,7 @@ pub fn states(ids: &[u64]) -> Vec<ModState> {
                 title: w.map(|w| w.title.clone()),
                 size: w.map_or(0, |w| w.size),
                 installed: installed.is_some(),
+                subscribed: local.get(id).is_some_and(|item| item.subscribed),
                 outdated: matches!((installed, w), (Some(l), Some(w)) if w.updated > l.updated),
                 on_workshop: workshop.is_none() || w.is_some(),
             }
@@ -256,10 +287,265 @@ pub fn server_cleanup_plan(
     })
 }
 
+
+/// The DayZ Workshop content directory in the same Steam library as the detected DayZ install.
+fn workshop_content_dir(dayz_dir: &Path) -> Result<PathBuf, String> {
+    let steamapps = dayz_dir
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("Couldn't resolve the Steam library containing DayZ.")?;
+    Ok(steamapps.join("workshop").join("content").join(steam::DAYZ.to_string()))
+}
+
+fn item_state(client: &steam::Steam, id: u64) -> Result<steam::Item, String> {
+    let mut items: Vec<steam::Item> = client.call(&steam::Request::Items { ids: vec![id] })?;
+    if items.len() != 1 {
+        return Err(format!("Steam returned no state for Workshop item {id}."));
+    }
+    Ok(items.remove(0))
+}
+
+fn is_reparse_point(metadata: &fs::Metadata) -> bool {
+    if metadata.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_REPARSE_POINT: don't recurse through a junction or other reparse point.
+        metadata.file_attributes() & 0x0400 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Unsubscribes if needed, waits for Steam's live item state to clear subscription/download flags,
+/// deletes only the numeric Workshop item folder, then verifies absence.
+/// It never edits Steam's ACF manifest and never deletes a subscribed or actively downloading item.
+pub fn unsubscribe_and_remove(
+    client: &Arc<steam::Steam>,
+    ids: &[u64],
+) -> Result<WorkshopRemovalBatch, String> {
+    let status = dayz::StatusReader::default().read();
+    if !status.steam_running || !status.steam_signed_in {
+        return Err("Steam isn't running or isn't signed in. Start Steam and try again.".into());
+    }
+    if dayz::game_in_use() {
+        return Err("Close both DayZ and BattlEye before deleting Workshop files.".into());
+    }
+    let dayz_dir = dayz::dayz_dir()
+        .ok_or("DayZ isn't installed (Steam's library has no DayZ_x64.exe).")?;
+    let content = workshop_content_dir(&dayz_dir);
+    let unique = ids.iter().copied().filter(|id| *id > 0).collect::<BTreeSet<_>>();
+    if unique.is_empty() {
+        return Ok(WorkshopRemovalBatch { outcomes: Vec::new() });
+    }
+
+    let ids = unique.iter().copied().collect::<Vec<_>>();
+    let workshop_names = api::workshop(&ids).unwrap_or_default();
+    let names = ids.iter().map(|id| {
+        let name = workshop_names.get(id).map(|w| w.title.clone()).unwrap_or_else(|| format!("Workshop item {id}"));
+        (*id, name)
+    }).collect::<HashMap<_, _>>();
+    let local_before = local(&dayz_dir);
+    let _hold = client.hold();
+    let mut outcomes = Vec::with_capacity(ids.len());
+
+    for id in ids {
+        let name = names.get(&id).cloned().unwrap_or_else(|| format!("Workshop item {id}"));
+        let expected = content.as_ref().map(|p| p.join(id.to_string())).unwrap_or_default();
+        let path_text = if expected.as_os_str().is_empty() { String::new() } else { expected.display().to_string() };
+        let initial_folder_exists = !path_text.is_empty() && fs::symlink_metadata(&expected).is_ok();
+        let initial_state = match item_state(client, id) {
+            Ok(item) => item,
+            Err(error) => {
+                outcomes.push(WorkshopRemovalOutcome {
+                    id, name, status: "verification_failed".into(), path: path_text, size: 0,
+                    steam_subscribed: None, steam_downloading: None,
+                    folder_exists: initial_folder_exists,
+                    detail: format!("Couldn't verify the live Steam Workshop state: {error}. No files were touched."),
+                });
+                continue;
+            }
+        };
+
+        if initial_state.state().contains(ItemState::SUBSCRIBED) {
+            if let Err(error) = client.call::<()>(&steam::Request::Unsubscribe { id }) {
+                outcomes.push(WorkshopRemovalOutcome {
+                    id, name, status: "unsubscribe_failed".into(), path: path_text, size: 0,
+                    steam_subscribed: Some(true),
+                    steam_downloading: Some(initial_state.state().intersects(ItemState::DOWNLOADING | ItemState::DOWNLOAD_PENDING)),
+                    folder_exists: initial_folder_exists,
+                    detail: format!("Steam did not confirm the unsubscribe request: {error}. The folder was left untouched."),
+                });
+                continue;
+            }
+        }
+
+        // Steam's unsubscribe callback can arrive before its live item flags have changed.
+        // Wait for the authoritative state, but never delete while subscribed or downloading.
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut current = initial_state;
+        let mut emitted = false;
+        loop {
+            if dayz::game_in_use() {
+                break;
+            }
+            match item_state(client, id) {
+                Ok(item) => current = item,
+                Err(error) => {
+                    outcomes.push(WorkshopRemovalOutcome {
+                        id, name: name.clone(), status: "verification_failed".into(), path: path_text.clone(), size: 0,
+                        steam_subscribed: None, steam_downloading: None,
+                        folder_exists: !path_text.is_empty() && fs::symlink_metadata(&expected).is_ok(),
+                        detail: format!("Steam's post-unsubscribe state could not be verified: {error}. The folder was left untouched."),
+                    });
+                    emitted = true;
+                    break;
+                }
+            }
+            let subscribed = current.state().contains(ItemState::SUBSCRIBED);
+            let busy = current.state().intersects(ItemState::DOWNLOADING | ItemState::DOWNLOAD_PENDING);
+            if !subscribed && !busy {
+                break;
+            }
+            if Instant::now() >= deadline {
+                let folder_exists = !path_text.is_empty() && fs::symlink_metadata(&expected).is_ok();
+                let (status, detail) = if subscribed {
+                    ("still_subscribed", "Steam still reports this item as subscribed after 20 seconds. Its folder was left untouched.")
+                } else {
+                    ("download_busy", "Steam still reports an active or pending download after 20 seconds. Its folder was left untouched.")
+                };
+                outcomes.push(WorkshopRemovalOutcome {
+                    id, name: name.clone(), status: status.into(), path: path_text.clone(), size: 0,
+                    steam_subscribed: Some(subscribed), steam_downloading: Some(busy),
+                    folder_exists, detail: detail.into(),
+                });
+                emitted = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+        if emitted {
+            continue;
+        }
+
+        let subscribed = current.state().contains(ItemState::SUBSCRIBED);
+        let busy = current.state().intersects(ItemState::DOWNLOADING | ItemState::DOWNLOAD_PENDING);
+        if subscribed || busy {
+            outcomes.push(WorkshopRemovalOutcome {
+                id, name, status: if subscribed { "still_subscribed" } else { "download_busy" }.into(),
+                path: path_text, size: 0, steam_subscribed: Some(subscribed), steam_downloading: Some(busy),
+                folder_exists: !expected.as_os_str().is_empty() && fs::symlink_metadata(&expected).is_ok(),
+                detail: "Steam has not reached a safe, idle, unsubscribed state. The folder was left untouched.".into(),
+            });
+            continue;
+        }
+        if dayz::game_in_use() {
+            outcomes.push(WorkshopRemovalOutcome {
+                id, name, status: "game_running".into(), path: path_text, size: 0,
+                steam_subscribed: Some(false), steam_downloading: Some(false),
+                folder_exists: !expected.as_os_str().is_empty() && fs::symlink_metadata(&expected).is_ok(),
+                detail: "DayZ or BattlEye started during cleanup. The folder was left untouched.".into(),
+            });
+            continue;
+        }
+
+        let content_root = match &content {
+            Ok(root) => root,
+            Err(_) => {
+                outcomes.push(WorkshopRemovalOutcome {
+                    id, name, status: "already_absent".into(), path: path_text, size: 0,
+                    steam_subscribed: Some(false), steam_downloading: Some(false),
+                    folder_exists: false, detail: "Steam's DayZ Workshop content directory is absent; no item files remain there.".into(),
+                });
+                continue;
+            }
+        };
+        let path = content_root.join(id.to_string());
+        let size = local_before.get(&id).map_or(0, |item| item.size);
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                unlink(&[id]);
+                outcomes.push(WorkshopRemovalOutcome {
+                    id, name, status: "already_absent".into(), path: path.display().to_string(), size,
+                    steam_subscribed: Some(false), steam_downloading: Some(false),
+                    folder_exists: false, detail: "Steam reports no subscription and the Workshop folder is already absent.".into(),
+                });
+                continue;
+            }
+            Err(error) => {
+                outcomes.push(WorkshopRemovalOutcome {
+                    id, name, status: "file_delete_failed".into(), path: path.display().to_string(), size,
+                    steam_subscribed: Some(false), steam_downloading: Some(false),
+                    folder_exists: true, detail: format!("Couldn't inspect the Workshop folder: {error}."),
+                });
+                continue;
+            }
+        };
+        if is_reparse_point(&metadata) || !metadata.is_dir() {
+            outcomes.push(WorkshopRemovalOutcome {
+                id, name, status: "unsafe_path".into(), path: path.display().to_string(), size,
+                steam_subscribed: Some(false), steam_downloading: Some(false),
+                folder_exists: true, detail: "The item path is not a plain directory (it is a link/reparse point or an unexpected file). It was not followed or deleted.".into(),
+            });
+            continue;
+        }
+        let id_component = id.to_string();
+        if path.file_name().and_then(|part| part.to_str()) != Some(id_component.as_str())
+            || path.parent().and_then(|parent| parent.canonicalize().ok()) != content_root.canonicalize().ok()
+        {
+            outcomes.push(WorkshopRemovalOutcome {
+                id, name, status: "unsafe_path".into(), path: path.display().to_string(), size,
+                steam_subscribed: Some(false), steam_downloading: Some(false),
+                folder_exists: true, detail: "The resolved folder is outside the expected numeric Workshop item path. It was not deleted.".into(),
+            });
+            continue;
+        }
+
+        match fs::remove_dir_all(&path) {
+            Ok(()) => {
+                if fs::symlink_metadata(&path).is_ok() {
+                    outcomes.push(WorkshopRemovalOutcome {
+                        id, name, status: "file_delete_failed".into(), path: path.display().to_string(), size,
+                        steam_subscribed: Some(false), steam_downloading: Some(false),
+                        folder_exists: true, detail: "Windows reported success, but the Workshop folder still exists.".into(),
+                    });
+                } else {
+                    unlink(&[id]);
+                    let verified_state = item_state(client, id).ok();
+                    let verified_subscribed = verified_state.as_ref().map(|item| item.state().contains(ItemState::SUBSCRIBED));
+                    let verified_busy = verified_state.as_ref().map(|item| item.state().intersects(ItemState::DOWNLOADING | ItemState::DOWNLOAD_PENDING));
+                    let detail = match (verified_subscribed, verified_busy) {
+                        (Some(false), Some(false)) => "Verified: Steam live state is unsubscribed and idle; the numeric Workshop folder is absent.".to_string(),
+                        _ => "The numeric Workshop folder is absent on disk. A final Steam-state recheck failed or changed; refresh Steam before treating this as fully settled.".to_string(),
+                    };
+                    let status = if verified_subscribed == Some(false) && verified_busy == Some(false) { "removed" } else { "verification_failed" };
+                    outcomes.push(WorkshopRemovalOutcome {
+                        id, name, status: status.into(), path: path.display().to_string(), size,
+                        steam_subscribed: verified_subscribed, steam_downloading: verified_busy,
+                        folder_exists: false, detail,
+                    });
+                }
+            }
+            Err(error) => outcomes.push(WorkshopRemovalOutcome {
+                id, name, status: "file_delete_failed".into(), path: path.display().to_string(), size,
+                steam_subscribed: Some(false), steam_downloading: Some(false),
+                folder_exists: true, detail: format!("Steam confirms the item is unsubscribed, but Windows couldn't remove its folder: {error}."),
+            }),
+        }
+    }
+
+    Ok(WorkshopRemovalBatch { outcomes })
+}
+
 /// Unsubscribes only the server's subscribed mods that are not referenced by another retained server in Zatlas' history.
 /// Steam may defer deleting the files until DayZ is closed. Successful items also lose their Zatlas junctions.
 pub fn cleanup_server(
-    client: &steam::Steam,
+    client: &Arc<steam::Steam>,
     id: &str,
     historical_ids: &[u64],
     protected_ids: &[u64],
@@ -280,30 +566,23 @@ pub fn cleanup_server(
         return Err("Close DayZ before cleaning server mods. The game may still be using their files.".into());
     }
 
+    let ids = plan.removable.iter().map(|item| item.id).collect::<Vec<_>>();
+    let batch = unsubscribe_and_remove(client, &ids)?;
     let mut removed = Vec::new();
     let mut failed = Vec::new();
-    let mut unlinked = Vec::new();
-
-    for item in &plan.removable {
-        match client.call::<()>(&steam::Request::Unsubscribe { id: item.id }) {
-            Ok(()) => {
-                unlinked.push(item.id);
-                removed.push(item.clone());
-            }
-            Err(error) => failed.push(ServerCleanupFailure {
-                id: item.id,
-                name: item.name.clone(),
-                error,
-            }),
+    for outcome in batch.outcomes {
+        if outcome.status == "removed" || outcome.status == "already_absent" {
+            removed.push(ServerCleanupMod { id: outcome.id, name: outcome.name, size: outcome.size });
+        } else {
+            failed.push(ServerCleanupFailure {
+                id: outcome.id,
+                name: outcome.name,
+                error: format!("{} ({})", outcome.detail, outcome.path),
+                steam_subscribed: outcome.steam_subscribed.unwrap_or(true),
+            });
         }
     }
-
-    unlink(&unlinked);
-    Ok(ServerCleanupResult {
-        removed,
-        kept_shared: plan.shared,
-        failed,
-    })
+    Ok(ServerCleanupResult { removed, kept_shared: plan.shared, failed })
 }
 
 /// A row of the Mods tab.
@@ -333,7 +612,7 @@ pub struct WorkshopMod {
 pub fn list() -> Result<Vec<WorkshopMod>, String> {
     let dayz = dayz::dayz_dir().ok_or("DayZ isn't installed (Steam's library has no DayZ_x64.exe).")?;
     let local = local(&dayz);
-    let ids: Vec<u64> = local.keys().copied().collect::<BTreeSet<_>>().into_iter().collect();
+    let ids: Vec<u64> = local.iter().filter(|(_, item)| item.subscribed || item.installed).map(|(id, _)| *id).collect::<BTreeSet<_>>().into_iter().collect();
     let web = api::workshop(&ids).ok();
     let linked = links(&dayz);
     // Link names to find a mod by in DayZ's logs when its link is gone: the app's record, then the Workshop titles (the
