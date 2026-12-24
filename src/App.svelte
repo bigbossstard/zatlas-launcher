@@ -12,6 +12,7 @@
   import StatusChips from "./components/StatusChips.svelte";
   import Wordmark from "./components/Wordmark.svelte";
   import { api } from "./lib/api";
+  import { dzsaHistory } from "./lib/dzsa.svelte";
   import { joining } from "./lib/joining.svelte";
   import { live } from "./lib/status.svelte";
 
@@ -20,6 +21,7 @@
   const TABS: [Tab, string][] = [["servers", "Servers"], ["mods", "Mods"], ["friends", "Friends"], ["settings", "Settings"]];
 
   live.start();
+  void dzsaHistory.refresh();
 
   function invited(id: string) {
     tab = "servers";
