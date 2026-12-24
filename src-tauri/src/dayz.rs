@@ -97,7 +97,7 @@ impl StatusReader {
                 .min()
         };
         let steam_running = started("steam.exe").is_some();
-        let dayz_started = started(GAME_EXE);
+        let dayz_started = started(GAME_EXE).or_else(|| started(BE_EXE));
         let dir = dayz_dir();
         let dayz_version = dir.as_ref().and_then(|d| {
             if self.version.as_ref().is_none_or(|(known, _)| known != d) {
@@ -113,6 +113,14 @@ impl StatusReader {
             dayz_started,
         }
     }
+}
+
+/// True while either the game or BattlEye launcher may still be using Workshop files.
+pub fn game_in_use() -> bool {
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    system.processes_by_exact_name(GAME_EXE.as_ref()).next().is_some()
+        || system.processes_by_exact_name(BE_EXE.as_ref()).next().is_some()
 }
 
 /// Closes DayZ, for a join while it's running.
