@@ -14,6 +14,11 @@ jobs:
   publish-and-clean:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout the release target
+        uses: actions/checkout@v5
+        with:
+          ref: a649e38b4b82e98597e3c268d906b8771de94ffc
+
       - name: Download the latest successful main-branch installer
         uses: actions/download-artifact@v4
         with:
