@@ -8,7 +8,7 @@ A small Windows app for DayZ players, to go with [zatlas.app](https://zatlas.app
 
 - **Servers:** the same list as zatlas.app/servers, with search, filters and favourites. Pressing a player count asks the server for its count right now. A server's panel shows its player count over time, its mods, and which of them you already have. It can also clean up that server's Workshop subscriptions while keeping mods known to be shared with other servers retained in Zatlas' and DZSA's local history.
 - **Join:** subscribes to the server's missing mods through Steam, waits for the downloads, and starts DayZ straight into the server with the mods loaded. While DayZ starts, it shows each step, and why when it fails.
-- **Mods:** the Workshop mods on your PC, their size, updates and when you last used them. Update or unsubscribe from here.
+- **Mods:** the Workshop mods on your PC, their size, updates and when you last used them. Update, unsubscribe, and explicitly finish removal of leftover files with a per-item verification report.
 - **Friends:** your Steam friends who are online, which game they're in, and for DayZ, which server when Steam knows it, with Join.
 - **Invites:** "Copy invite link" on a server, in its panel or its right-click menu, gives a zatlas.app link for Discord or a friend. It opens the server in Zatlas (`zatlas://join/<ip:port>`), or offers the app.
 
@@ -17,6 +17,10 @@ A small Windows app for DayZ players, to go with [zatlas.app](https://zatlas.app
 When DZSA Launcher is installed, Zatlas reads `%LOCALAPPDATA%\\DZSALauncher\\data\\settings.json` and `dayz-servers.json` without changing either file. It imports servers from DZSA's current `latestjoined` list and favourites, resolves them to DayZ game ports and Workshop IDs, then persists those associations in Zatlas' own local history. That means a server can remain part of cleanup protection even after it rotates out of DZSA's short recent-join list. A newly recorded visit reactivates its protection after a previous cleanup.
 
 This is not a complete archive of every server ever played: Zatlas can only import servers still present in DZSA's personal recent-join or favourite data and resolvable in its server-list cache. Servers played through another launcher, missing from both lists, or no longer in the cache can still use a mod; check the cleanup warning before confirming.
+
+## Verified Workshop file removal
+
+Unsubscribing and deleting files are separate states. Before deleting a DayZ Workshop item, Zatlas checks Steam's live UGC state, requests unsubscribe when needed, waits for Steam to clear the subscribed and active-download flags, and refuses to proceed while DayZ or BattlEye is running. It then removes only the numeric item folder under the detected Steam library's `steamapps/workshop/content/221100` and verifies that the folder is absent. It does not edit Steam's ACF manifest. Each result reports the Workshop ID, Steam state, folder presence, path and reason when deletion is blocked. A result is marked removed only when Steam's post-check reports unsubscribed and idle and the folder is confirmed absent.
 
 ## How joining works
 

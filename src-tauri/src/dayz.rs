@@ -115,6 +115,14 @@ impl StatusReader {
     }
 }
 
+/// True while either the game or BattlEye launcher may still be using Workshop files.
+pub fn game_in_use() -> bool {
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    system.processes_by_exact_name(GAME_EXE.as_ref()).next().is_some()
+        || system.processes_by_exact_name(BE_EXE.as_ref()).next().is_some()
+}
+
 /// Closes DayZ, for a join while it's running.
 pub fn close_game() {
     let mut system = System::new();

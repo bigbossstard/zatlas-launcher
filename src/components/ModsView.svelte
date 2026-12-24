@@ -7,9 +7,10 @@
    */
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onDestroy, onMount } from "svelte";
-  import { api, ITEM, message, type ItemProgress, type WorkshopMod } from "../lib/api";
+  import { api, ITEM, message, type ItemProgress, type WorkshopMod, type WorkshopRemovalBatch } from "../lib/api";
   import { bytes, day } from "../lib/format";
   import { history } from "../lib/history.svelte";
+  import { workshopOverrides } from "../lib/workshop.svelte";
   import Button from "./Button.svelte";
   import { t } from "../lib/i18n.svelte";
 
@@ -27,7 +28,7 @@
   let checked = $state.raw<Record<number, number>>(readJson(CHECKED));
   const now = () => Math.floor(Date.now() / 1000);
   /** the list, with the mods unsubscribed from here marked so */
-  const mods = $derived(fromSteam?.map((m) => (m.subscribed && unsubscribedAt[m.id] > now() - DAY ? { ...m, subscribed: false } : m)) ?? null);
+  const mods = $derived(fromSteam?.map((m) => (m.subscribed && (unsubscribedAt[m.id] > now() - DAY || workshopOverrides.isUnsubscribed(m.id)) ? { ...m, subscribed: false } : m)) ?? null);
   let error = $state("");
   let q = $state("");
   type Sort = "updates" | "name" | "size" | "version" | "used";
@@ -42,6 +43,8 @@
   ]);
   let chosen = $state.raw<Set<number>>(new Set());
   let confirming = $state(false);
+  let confirmingFileDelete = $state(false);
+  let removalReport = $state<WorkshopRemovalBatch | null>(null);
   let unsubscribing = $state(false);
   let undoing = $state(false);
   /** mods Steam is downloading: id → progress (null until Steam reports it) */
@@ -63,7 +66,16 @@
     try {
       fromSteam = await api.workshopMods();
       error = "";
-      // forget the mods that Steam's file now lists as unsubscribed, or not at all
+      // ACF can lag behind Steam. Reconcile Zatlas' verified overrides against live UGC subscription state.
+      const overrides = [...workshopOverrides.ids];
+      if (overrides.length) {
+        try {
+          const states = await api.modProgress(overrides);
+          const resubscribed = states.flatMap((item, index) => item.state & ITEM.subscribed ? [overrides[index]] : []);
+          if (resubscribed.length) workshopOverrides.clear(resubscribed);
+        } catch { /* Steam may be offline; retain the last verified state and retry on the next refresh. */ }
+      }
+      // forget the old one-day compatibility markers once Steam's ACF confirms the item is no longer subscribed
       const pending = Object.entries(unsubscribedAt).filter(([id]) => fromSteam!.find((m) => m.id === Number(id))?.subscribed);
       if (pending.length !== Object.keys(unsubscribedAt).length) saveUnsubscribed(Object.fromEntries(pending));
     } catch (e) { error = message(e); }
@@ -102,10 +114,12 @@
     return ascending ? "ascending" : "descending";
   }
   const subscribed = $derived((mods ?? []).filter((m) => m.subscribed));
-  const onDisk = $derived(subscribed.reduce((n, m) => n + (m.installed ? m.size : 0), 0));
+  const subscribedOnDisk = $derived(subscribed.reduce((n, m) => n + (m.installed ? m.size : 0), 0));
+  const allOnDisk = $derived((mods ?? []).reduce((n, m) => n + (m.installed ? m.size : 0), 0));
   const stale = $derived(subscribed.filter(needsUpdate));
-  /** unsubscribed mods whose files Steam hasn't deleted yet */
+  /** unsubscribed mods whose files are still physically present */
   const pendingDelete = $derived((mods ?? []).filter((m) => !m.subscribed && m.installed));
+  const pendingDeleteSize = $derived(pendingDelete.reduce((n, m) => n + m.size, 0));
   const chosenMods = $derived((mods ?? []).filter((m) => chosen.has(m.id)));
   const choosable = $derived(shown.filter((m) => m.subscribed));
   const allChosen = $derived(choosable.length > 0 && choosable.every((m) => chosen.has(m.id)));
@@ -170,10 +184,28 @@
     unsubscribing = true;
     const ids = [...chosen];
     try {
-      await api.unsubscribeMods(ids);
-      saveUnsubscribed({ ...unsubscribedAt, ...Object.fromEntries(ids.map((id) => [id, now()])) });
+      const result = await api.unsubscribeMods(ids);
+      removalReport = result;
+      const verifiedUnsubscribed = result.outcomes.filter((item) => item.steamSubscribed === false).map((item) => item.id);
+      workshopOverrides.markUnsubscribed(verifiedUnsubscribed);
+      saveUnsubscribed({ ...unsubscribedAt, ...Object.fromEntries(verifiedUnsubscribed.map((id) => [id, now()])) });
       chosen = new Set();
       confirming = false;
+      await load();
+    } catch (e) { error = message(e); } finally { unsubscribing = false; }
+  }
+
+  async function finishPendingDelete() {
+    const ids = pendingDelete.map((mod) => mod.id);
+    if (!ids.length) return;
+    unsubscribing = true;
+    try {
+      const result = await api.unsubscribeMods(ids);
+      removalReport = result;
+      const verifiedUnsubscribed = result.outcomes.filter((item) => item.steamSubscribed === false).map((item) => item.id);
+      workshopOverrides.markUnsubscribed(verifiedUnsubscribed);
+      saveUnsubscribed({ ...unsubscribedAt, ...Object.fromEntries(verifiedUnsubscribed.map((id) => [id, now()])) });
+      confirmingFileDelete = false;
       await load();
     } catch (e) { error = message(e); } finally { unsubscribing = false; }
   }
@@ -183,6 +215,8 @@
     undoing = true;
     try {
       await api.subscribeMods(ids);
+      workshopOverrides.clear(ids);
+      removalReport = null;
       saveUnsubscribed(Object.fromEntries(Object.entries(unsubscribedAt).filter(([id]) => !ids.includes(Number(id)))));
       await load();
     } catch (e) { error = message(e); } finally { undoing = false; }
@@ -199,16 +233,35 @@
       {#if !error}<p class="note">{t("Reading Steam's Workshop files…")}</p>{/if}
     {:else}
       <header class="sum">
-        <p><b>{t("Subscribed mods: {count}", { count: subscribed.length })}</b> · {bytes(onDisk)} on disk · {stale.length ? `${t("{count} with an update", { count: stale.length })}` : t("all up to date")}</p>
+        <p>
+          <b>{t("Subscribed mods: {count}", { count: subscribed.length })}</b>
+          · {t("Subscribed on disk: {size}", { size: bytes(subscribedOnDisk) })}
+          · {t("Total Workshop files on disk: {size}", { size: bytes(allOnDisk) })}
+          · {stale.length ? t("{count} with an update", { count: stale.length }) : t("all up to date")}
+        </p>
         {#if pendingDelete.length}
-          <p class="pending note">{t("{count} unsubscribed ({size}): Steam deletes them once DayZ isn't running.", { count: pendingDelete.length, size: bytes(pendingDelete.reduce((n, m) => n + m.size, 0)) })}</p>
+          <p class="pending note">{t("{count} unsubscribed mods still occupy {size} on disk.", { count: pendingDelete.length, size: bytes(pendingDeleteSize) })}</p>
         {/if}
         <div class="buttons">
           {#if stale.length}<Button primary onclick={() => update(stale.map((m) => m.id))}>{t("Update all ({count})", { count: stale.length })}</Button>{/if}
-          {#if pendingDelete.length}<Button loading={undoing} onclick={() => undo(pendingDelete.map((m) => m.id))}>{t("Subscribe again ({count})", { count: pendingDelete.length })}</Button>{/if}
+          {#if pendingDelete.length}
+            <Button primary loading={unsubscribing} onclick={() => (confirmingFileDelete = true)} disabled={unsubscribing}>{t("Verify and delete files ({count})", { count: pendingDelete.length })}</Button>
+            <Button loading={undoing} onclick={() => undo(pendingDelete.map((m) => m.id))}>{t("Subscribe again ({count})", { count: pendingDelete.length })}</Button>
+          {/if}
           <Button onclick={load}>{t("Refresh")}</Button>
         </div>
       </header>
+
+
+      {#if confirmingFileDelete && pendingDelete.length}
+        <div class="confirm">
+          <p>{t("Zatlas will ask Steam for each item's live subscription and download state. It will delete only the matching numeric DayZ Workshop folder after Steam confirms the item is unsubscribed and idle, and after DayZ and BattlEye are closed. The folder's absence and Steam state are checked again. Items that cannot be verified are left untouched. This can affect other launchers that rely on these files.")}</p>
+          <div class="buttons">
+            <Button small onclick={() => (confirmingFileDelete = false)} disabled={unsubscribing}>{t("Cancel")}</Button>
+            <Button small primary loading={unsubscribing} onclick={finishPendingDelete}>{t("Verify and delete files")}</Button>
+          </div>
+        </div>
+      {/if}
 
       <div class="tools">
         <input class="field search" type="search" placeholder={t("Find a mod")} bind:value={q} aria-label={t("Find a mod")} />
@@ -232,7 +285,7 @@
         {@const gone = chosenMods.filter((m) => m.gone).map(name)}
         <div class="confirm">
           <p>
-            {`Unsubscribe from ${names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ")}${size ? ` (${bytes(size)})` : ""}? Steam deletes the files once DayZ isn't running; until then this can be undone. A server that needs one gets it again when you join it.`}
+            {`Unsubscribe from ${names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ")}${size ? ` (${bytes(size)})` : ""}? Zatlas checks Steam's live state, waits until the item is unsubscribed and idle, then removes and verifies the exact Workshop folder. DayZ and BattlEye must be closed.`}
             {#if gone.length}<span class="warn">{` ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} gone from the Workshop and can't be downloaded again.`}</span>{/if}
           </p>
           <div class="buttons">
@@ -240,6 +293,24 @@
             <Button small primary loading={unsubscribing} onclick={unsubscribe}>{t("Unsubscribe")}</Button>
           </div>
         </div>
+      {/if}
+
+      {#if removalReport}
+        {@const removed = removalReport.outcomes.filter((item) => item.status === "removed" || item.status === "already_absent")}
+        {@const notRemoved = removalReport.outcomes.filter((item) => item.status !== "removed" && item.status !== "already_absent")}
+        <section class="confirm report">
+          <p><b>{t("{removed} folders verified absent; {notRemoved} items were not removed.", { removed: removed.length, notRemoved: notRemoved.length })}</b></p>
+          <ul>
+            {#each removalReport.outcomes as item (item.id)}
+              <li>
+                <b>{item.name}</b> — {t(item.status)}
+                <p class="note">{item.detail}</p>
+                <code>{item.path}</code>
+              </li>
+            {/each}
+          </ul>
+          <div class="buttons"><Button small onclick={() => (removalReport = null)}>{t("Dismiss")}</Button></div>
+        </section>
       {/if}
 
       {#if !shown.length}
@@ -270,7 +341,7 @@
                 </td>
                 <td class="c-name">
                   <button type="button" class="name" onclick={() => openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`)}>{name(m)}</button>
-                  {#if !m.subscribed}<span class="note">{m.installed ? t("Unsubscribed: Steam deletes it once DayZ isn't running") : t("Unsubscribed")}</span>
+                  {#if !m.subscribed}<span class="note">{m.installed ? t("Unsubscribed · files still on disk") : t("Unsubscribed")}</span>
                   {:else if users.length}<span class="note">{`Used by ${users[0].name}${users.length > 1 ? ` and ${users.length - 1} more` : ""}`}</span>
                   {:else if !lastUsed(m.id)}<span class="note">{t("Not in any of DayZ's logs on this PC")}</span>{/if}
                   {#if m.gone}<span class="warn tagline">{t("Gone or private on the Workshop: it gets no updates")}</span>{/if}

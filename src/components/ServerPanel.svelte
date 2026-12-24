@@ -12,6 +12,7 @@
   import { favourites } from "../lib/favourites.svelte";
   import { history } from "../lib/history.svelte";
   import { dzsaHistory } from "../lib/dzsa.svelte";
+  import { workshopOverrides } from "../lib/workshop.svelte";
   import { chart, countAt } from "../lib/chart";
   import { counts as liveCounts } from "../lib/counts.svelte";
   import { bytes, DOUBT, FAKE_NOTE, mapName, pingTone, sameVersion } from "../lib/format";
@@ -47,7 +48,7 @@
       .then((d) => {
         if (!current) return;
         detail = d;
-        if (d.mods.length && !states) api.modStates(d.mods.map((m) => m.id)).then((m) => (states = new Map(m.map((x) => [x.id, x])))).catch(() => {});
+        if (d.mods.length && !states) api.modStates(d.mods.map((m) => m.id)).then((m) => (states = new Map(m.map((x) => [x.id, { ...x, subscribed: x.subscribed && !workshopOverrides.isUnsubscribed(x.id) }])))).catch(() => {});
       })
       .catch((e) => { if (current) error = message(e); });
     return () => { current = false; };
@@ -123,13 +124,18 @@
     try {
       const known = cleanupHistory();
       const result = await api.cleanupServerMods(id, known.historical, known.protected);
-      history.markCleaned(id);
+      const verifiedUnsubscribed = [
+        ...result.removed.map((item) => item.id),
+        ...result.failed.filter((item) => !item.steamSubscribed).map((item) => item.id),
+      ];
+      workshopOverrides.markUnsubscribed(verifiedUnsubscribed);
+      if (result.failed.every((item) => !item.steamSubscribed)) history.markCleaned(id);
       cleanupResult = result;
       cleanupPlan = null;
       if (detail?.mods.length) {
         try {
           const current = await api.modStates(detail.mods.map((m) => m.id));
-          states = new Map(current.map((m) => [m.id, m]));
+          states = new Map(current.map((m) => [m.id, { ...m, subscribed: m.subscribed && !workshopOverrides.isUnsubscribed(m.id) }]));
         } catch { /* the cleanup succeeded; the panel can refresh its mod states next time */ }
       }
     } catch (e) {
@@ -185,7 +191,7 @@
             {#if cleanupPlan.removable.some((m) => m.size > 0)}
               ({bytes(cleanupPlan.removable.reduce((size, m) => size + m.size, 0))} on disk)
             {/if}.
-            {t("Steam removes their files after DayZ is closed.")}
+            {t("Zatlas removes and verifies the Workshop folders after Steam confirms unsubscribe and DayZ/BattlEye are closed.")}
           </p>
         {:else}
           <p>{t("No subscribed mods unique to this server were found. Nothing will be unsubscribed.")}</p>
@@ -202,7 +208,7 @@
           {t("Protection covers other servers found in Zatlas' join history and DZSA's recent joins and favourites. Servers absent from both histories, or played through other launchers, may still use these mods.")}
         </p>
         {#if cleanupPlan.removable.length && live.now?.dayzStarted}
-          <p class="warn">{t("Close DayZ before cleaning so Steam can safely remove the files.")}</p>
+          <p class="warn">{t("Close DayZ and BattlEye before Zatlas removes the files.")}</p>
         {/if}
         <div class="buttons">
           <Button small disabled={cleaning} onclick={() => (cleanupPlan = null)}>{t("Cancel")}</Button>
@@ -222,9 +228,9 @@
       <section class="cleanup result">
         <p>
           {#if cleanupResult.removed.length}
-            {t("Unsubscribed from {count} mods for this server. Steam may finish deleting their files after DayZ closes.", { count: cleanupResult.removed.length })}
+            {t("{count} Workshop folders removed and verified.", { count: cleanupResult.removed.length })}
           {:else if cleanupResult.failed.length}
-            {t("Couldn't unsubscribe from any of this server's unique mods.")}
+            {t("No Workshop folders were fully verified as removed. {count} items need attention.", { count: cleanupResult.failed.length })}
           {:else}
             {t("No subscriptions needed to be removed for this server.")}
           {/if}
@@ -233,8 +239,25 @@
           <p class="note">{t("{count} shared mods were kept. They will no longer be protected by this server during future cleanups.", { count: cleanupResult.keptShared.length })}</p>
         {/if}
         {#if cleanupResult.failed.length}
-          <p class="warn">{t("Some mods could not be unsubscribed:")}</p>
+          <p class="warn">{t("Some mods could not be fully removed:")}</p>
           <ul>{#each cleanupResult.failed as item (item.id)}<li>{item.name}: {item.error}</li>{/each}</ul>
+        {/if}
+        {#if cleanupResult.verification.length}
+          <p class="note">{t("Deletion evidence by Workshop ID:")}</p>
+          <ul>
+            {#each cleanupResult.verification as item (item.id)}
+              <li>
+                <b>{item.name}</b> · <code>{item.id}</code> · {t(item.status)}
+                <p class="note">
+                  {t("Steam subscribed: {state}", { state: item.steamSubscribed === null ? t("Not verified") : item.steamSubscribed ? t("Yes") : t("No") })}
+                  · {t("Download active: {state}", { state: item.steamDownloading === null ? t("Not verified") : item.steamDownloading ? t("Yes") : t("No") })}
+                  · {t("Folder exists: {state}", { state: item.folderExists ? t("Yes") : t("No") })}
+                </p>
+                <p class="note">{item.detail}</p>
+                <code>{item.path}</code>
+              </li>
+            {/each}
+          </ul>
         {/if}
         <div class="buttons"><Button small onclick={() => (cleanupResult = null)}>{t("Dismiss")}</Button></div>
       </section>
@@ -311,6 +334,10 @@
               <button type="button" class="link" onclick={() => openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`)}>{m.name}</button>
               {#if st && !st.onWorkshop}
                 <span class="tag" title={t("Gone or private on the Workshop, often a server-side mod. A join skips it.")}>{t("Not on Workshop")}</span>
+              {:else if st && !st.subscribed && st.installed}
+                <span class="tag old">{t("Unsubscribed · files still on disk")}</span>
+              {:else if st && !st.subscribed && !st.installed}
+                <span class="tag">{workshopOverrides.isUnsubscribed(m.id) ? t("Removed · folder absent") : t("Not subscribed · folder absent")}</span>
               {:else if st}
                 <span class="tag" class:have={st.installed && !st.outdated} class:old={st.outdated}>
                   {st.installed ? (st.outdated ? t("Update") : t("Have")) : st.size ? bytes(st.size) : t("Get")}
