@@ -7,6 +7,7 @@
 mod a2s;
 mod api;
 mod dayz;
+mod dzsa;
 mod friends;
 mod invite;
 mod join;
@@ -124,6 +125,12 @@ fn join(app: AppHandle, core: Shared<'_>, req: join::Request) -> Result<(), Stri
 #[tauri::command]
 fn cancel_join(core: Shared<'_>) {
     core.joins.cancel();
+}
+
+/// DZSA's local server history and favourites, read without changing DZSA's files.
+#[tauri::command]
+async fn dzsa_history() -> Result<dzsa::History, String> {
+    blocking(dzsa::read).await
 }
 
 /// The Mods tab's list (no Steam connection needed).
@@ -320,6 +327,7 @@ fn main() {
             close_game,
             friends,
             workshop_mods,
+            dzsa_history,
             server_cleanup_plan,
             cleanup_server_mods,
             mod_progress,
