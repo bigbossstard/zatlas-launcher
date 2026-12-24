@@ -21,6 +21,7 @@
   import { inviteLink } from "../lib/serverMenu";
   import { live } from "../lib/status.svelte";
   import Button from "./Button.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { id, summary, onclose }: { id: string; summary?: ServerItem; onclose: () => void } = $props();
 
@@ -165,29 +166,29 @@
       </div>
     {/if}
     <div class="buttons">
-      <Button primary disabled={cleaning} onclick={() => joining.open(id, s.name)}>Join</Button>
-      <Button aria-pressed={fav} onclick={() => favourites.toggle({ id, name: s.name })}>{fav ? "★ Favourite" : "☆ Favourite"}</Button>
-      <Button onclick={copyInvite} title="A link for Discord or a friend: it opens this server in Zatlas">{invited ? "Invite link copied" : "Copy invite link"}</Button>
-      <Button onclick={() => openUrl(`https://zatlas.app/servers?s=${encodeURIComponent(id)}`)}>On zatlas.app ↗</Button>
+      <Button primary disabled={cleaning} onclick={() => joining.open(id, s.name)}>{t("Join")}</Button>
+      <Button aria-pressed={fav} onclick={() => favourites.toggle({ id, name: s.name })}>{fav ? t("★ Favourite") : t("☆ Favourite")}</Button>
+      <Button onclick={copyInvite} title="A link for Discord or a friend: it opens this server in Zatlas">{invited ? t("Invite link copied") : t("Copy invite link")}</Button>
+      <Button onclick={() => openUrl(`https://zatlas.app/servers?s=${encodeURIComponent(id)}`)}>{t("On zatlas.app ↗")}</Button>
       {#if detail && (detail.mods.length || history.serverMods(id).length || dzsaHistory.serverMods(id).length)}
-        <Button loading={loadingCleanup} disabled={loadingCleanup || cleaning} onclick={prepareCleanup}>Clean server mods</Button>
+        <Button loading={loadingCleanup} disabled={loadingCleanup || cleaning} onclick={prepareCleanup}>{t("Clean server mods")}</Button>
       {/if}
     </div>
 
     {#if cleanupError}<p class="danger">{cleanupError}</p>{/if}
     {#if cleanupPlan}
       <section class="cleanup">
-        <h3 class="plate">Clean mods for {cleanupPlan.serverName}</h3>
+        <h3 class="plate">{t("Clean mods for {server}", { server: cleanupPlan.serverName })}</h3>
         {#if cleanupPlan.removable.length}
           <p>
-            Unsubscribe from <b>{cleanupPlan.removable.length} mods</b>
+            {t("Unsubscribe from {count} mods", { count: cleanupPlan.removable.length })}
             {#if cleanupPlan.removable.some((m) => m.size > 0)}
               ({bytes(cleanupPlan.removable.reduce((size, m) => size + m.size, 0))} on disk)
             {/if}.
-            Steam removes their files after DayZ is closed.
+            {t("Steam removes their files after DayZ is closed.")}
           </p>
         {:else}
-          <p>No subscribed mods unique to this server were found. Nothing will be unsubscribed.</p>
+          <p>{t("No subscribed mods unique to this server were found. Nothing will be unsubscribed.")}</p>
         {/if}
         {#if cleanupPlan.shared.length}
           <p class="note">
@@ -195,16 +196,16 @@
           </p>
         {/if}
         {#if cleanupPlan.notSubscribed}
-          <p class="note">{cleanupPlan.notSubscribed} server entries are not subscribed on this PC and will be ignored.</p>
+          <p class="note">{t("{count} server entries are not subscribed on this PC and will be ignored.", { count: cleanupPlan.notSubscribed })}</p>
         {/if}
         <p class="warn">
           Protection covers other servers found in Zatlas' join history and DZSA's recent joins and favourites. Servers absent from both histories, or played through other launchers, may still use these mods.
         </p>
         {#if cleanupPlan.removable.length && live.now?.dayzStarted}
-          <p class="warn">Close DayZ before cleaning so Steam can safely remove the files.</p>
+          <p class="warn">{t("Close DayZ before cleaning so Steam can safely remove the files.")}</p>
         {/if}
         <div class="buttons">
-          <Button small disabled={cleaning} onclick={() => (cleanupPlan = null)}>Cancel</Button>
+          <Button small disabled={cleaning} onclick={() => (cleanupPlan = null)}>{t("Cancel")}</Button>
           <Button
             small
             primary
@@ -212,7 +213,7 @@
             disabled={cleaning || !!(cleanupPlan.removable.length && live.now?.dayzStarted)}
             onclick={cleanServerMods}
           >
-            {cleanupPlan.removable.length ? (live.now?.dayzStarted ? "Close DayZ first" : "Unsubscribe and clean") : "Finish"}
+            {cleanupPlan.removable.length ? (live.now?.dayzStarted ? t("Close DayZ first") : t("Unsubscribe and clean")) : t("Finish")}
           </Button>
         </div>
       </section>
@@ -235,29 +236,29 @@
           <p class="warn">Some mods could not be unsubscribed:</p>
           <ul>{#each cleanupResult.failed as item (item.id)}<li>{item.name}: {item.error}</li>{/each}</ul>
         {/if}
-        <div class="buttons"><Button small onclick={() => (cleanupResult = null)}>Dismiss</Button></div>
+        <div class="buttons"><Button small onclick={() => (cleanupResult = null)}>{t("Dismiss")}</Button></div>
       </section>
     {/if}
 
     <dl>
-      <dt>Address</dt><dd><code>{address}</code> <button type="button" class="link" onclick={copy}>{copied ? "Copied" : "Copy"}</button></dd>
-      <dt>Ping</dt>
+      <dt>{t("Address")}</dt><dd><code>{address}</code> <button type="button" class="link" onclick={copy}>{copied ? t("Copied") : t("Copy")}</button></dd>
+      <dt>{t("Ping")}</dt>
       <dd>
-        {#if ping === undefined}<span class="note">Measuring…</span>
+        {#if ping === undefined}<span class="note">{t("Measuring…")}</span>
         {:else}
           {#key pings.refreshed(id)}
             <button type="button" class="ping {ping === null ? 'none' : pingTone(ping)}" class:busy={pings.busy(id)} class:flash={pings.refreshed(id) > 0}
-              title="Press to ping again" onclick={() => pings.measure([s], true)}>{ping === null ? "No answer" : `${ping} ms`}</button>
+              title={t("Press to ping again")} onclick={() => pings.measure([s], true)}>{ping === null ? t("No answer") : `${ping} ms`}</button>
           {/key}
-          <span class="note">from this PC</span>
+          <span class="note">{t("from this PC")}</span>
         {/if}
       </dd>
-      <dt>Map</dt><dd>{mapName(s.map)}</dd>
-      <dt>Version</dt>
+      <dt>{t("Map")}</dt><dd>{mapName(s.map)}</dd>
+      <dt>{t("Version")}</dt>
       <dd>{s.version}{#if !sameVersion(s.version, local)}<span class="warn">{` · this PC has ${local}`}</span>{/if}</dd>
-      <dt>View</dt><dd>{s.firstPerson ? "First person only" : "First and third person"}</dd>
+      <dt>{t("View")}</dt><dd>{s.firstPerson ? t("First person only") : t("First and third person")}</dd>
       {#if s.gameTime}<dt>Time</dt><dd>{s.gameTime}{s.dayAccel ? ` · days ×${s.dayAccel}, nights ×${s.nightAccel}` : ""}</dd>{/if}
-      <dt>BattlEye</dt><dd>{s.battleye ? "On" : "Off"}</dd>
+      <dt>BattlEye</dt><dd>{s.battleye ? t("On") : t("Off")}</dd>
       {#if s.password != null}<dt>Password</dt><dd>{s.password ? "Needed to join" : "None"}</dd>{/if}
     </dl>
 
