@@ -149,6 +149,7 @@ export interface ServerCleanupResult {
   removed: ServerCleanupMod[];
   keptShared: ServerCleanupMod[];
   failed: ServerCleanupFailure[];
+  verification: WorkshopRemovalOutcome[];
 }
 
 /** Steam's state bits for a Workshop item, and its download progress */
