@@ -154,9 +154,9 @@
         {#key liveCounts.refreshed(id)}
           <button type="button" class="recount" class:none={asked === null} class:busy={liveCounts.busy(id)} class:flash={liveCounts.refreshed(id) > 0}
             title={asked === null ? "No answer, so this is zatlas.app's count. Press to ask again" : "Press to ask the server for its count now"}
-            onclick={() => liveCounts.refresh(s)}><b>{players}</b> / {max} players<span class="again" aria-hidden="true">↻</span></button>
+            onclick={() => liveCounts.refresh(s)}><b>{players}</b> / {max} {t("players")}<span class="again" aria-hidden="true">↻</span></button>
         {/key}
-      {:else}<b>{players}</b> / {max} players{/if}{#if s.queue > 0}<span class="warn">{` · queue ${s.queue}`}</span>{/if}</p>
+      {:else}<b>{players}</b> / {max} players{/if}{#if s.queue > 0}<span class="warn">{` · ${t("Queue {count}", { count: s.queue })}`}</span>{/if}</p>
     {#if s.farm}<p class="fake">{FAKE_NOTE}</p>{/if}
     {#if s.doubt.length}
       <div class="doubts">
@@ -271,7 +271,7 @@
     <div class="range" role="group" aria-label={t("Players over time")}>
       <button type="button" aria-pressed={hours === 24} onclick={() => (hours = 24)}>{t("24 hours")}</button>
       <button type="button" aria-pressed={hours === 168} onclick={() => (hours = 168)}>{t("7 days")}</button>
-      {#if counts.length}<span class="note">{`Peak ${Math.max(...counts)} · low ${Math.min(...counts)}`}</span>{/if}
+      {#if counts.length}<span class="note">{t("Peak {peak} · low {low}", { peak: Math.max(...counts), low: Math.min(...counts) })}</span>{/if}
     </div>
     {#if line?.line}
       <svg class="chart" viewBox="0 0 {W} {H + 16}" role="img" aria-label={`Players claimed by ${s.name} over the last ${hours} hours`}
@@ -281,13 +281,13 @@
         <path d={line.area} class="area" />
         <path d={line.line} class="line" />
         {#if hover !== null}<line x1={hover * W} y1="0" x2={hover * W} y2={H} class="cursor" />{/if}
-        <text x="0" y={H + 13} class="axis">{`${hours} h ago`}</text>
-        <text x={W} y={H + 13} class="axis" text-anchor="end">now</text>
-        <text x={W} y="11" class="axis" text-anchor="end">{`${s.maxPlayers} slots`}</text>
+        <text x="0" y={H + 13} class="axis">{t("{hours} hours ago", { hours })}</text>
+        <text x={W} y={H + 13} class="axis" text-anchor="end">{t("now")}</text>
+        <text x={W} y="11" class="axis" text-anchor="end">{t("{count} slots", { count: s.maxPlayers })}</text>
       </svg>
-      <p class="note readout">{hoverAt !== null && hoverCount !== null ? `${hoverCount} players at ${clock(hoverAt)}` : " "}</p>
+      <p class="note readout">{hoverAt !== null && hoverCount !== null ? t("{count} players at {time}", { count: hoverCount, time: clock(hoverAt) }) : " "}</p>
     {:else if !detail}
-      <p class="note">Loading…</p>
+      <p class="note">{t("Loading…")}</p>
     {/if}
     {#if short}<p class="note">Too little history yet: the count is followed from when Zatlas first saw the server.</p>
     {:else if firstSeen && firstSeen > from + 3_600_000}<p class="note">{`Followed since ${new Date(firstSeen).toLocaleDateString(undefined, { day: "numeric", month: "short" })}, when Zatlas first saw the server.`}</p>{/if}
@@ -295,13 +295,13 @@
     {#if s.modded}
       <h3 class="plate">{detail ? `Mods (${detail.mods.length})` : "Mods"}</h3>
       {#if !detail}
-        <p class="note">Loading the mod list…</p>
+        <p class="note">{t("Loading the mod list…")}</p>
       {:else if !detail.mods.length}
         <p class="note">The server doesn't list its mods.</p>
       {:else}
         <p class="note">
-          {#if !states}Checking which you have…
-          {:else if !todo.length}You have all of them, up to date.
+          {#if !states}{t("Checking which you have…")}
+          {:else if !todo.length}{t("You have all of them, up to date.")}
           {:else}{`${todo.length} to download${todoSize ? ` (${bytes(todoSize)})` : ""}; Join gets them through Steam.`}{/if}
         </p>
         <ul class="mods">
@@ -310,7 +310,7 @@
             <li>
               <button type="button" class="link" onclick={() => openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`)}>{m.name}</button>
               {#if st && !st.onWorkshop}
-                <span class="tag" title={t("Gone or private on the Workshop, often a server-side mod. A join skips it.")}>Not on Workshop</span>
+                <span class="tag" title={t("Gone or private on the Workshop, often a server-side mod. A join skips it.")}>{t("Not on Workshop")}</span>
               {:else if st}
                 <span class="tag" class:have={st.installed && !st.outdated} class:old={st.outdated}>
                   {st.installed ? (st.outdated ? t("Update") : t("Have")) : st.size ? bytes(st.size) : t("Get")}
