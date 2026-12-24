@@ -95,8 +95,8 @@
 
   function cleanupHistory() {
     return {
-      historical: [...new Set([...history.serverMods(id), ...dzsaHistory.serverMods(id)])],
-      protected: [...new Set([...history.protectedMods(id), ...dzsaHistory.protectedMods(id)])],
+      historical: history.serverMods(id),
+      protected: history.protectedMods(id),
     };
   }
 
@@ -170,7 +170,7 @@
       <Button aria-pressed={fav} onclick={() => favourites.toggle({ id, name: s.name })}>{fav ? t("★ Favourite") : t("☆ Favourite")}</Button>
       <Button onclick={copyInvite} title="A link for Discord or a friend: it opens this server in Zatlas">{invited ? t("Invite link copied") : t("Copy invite link")}</Button>
       <Button onclick={() => openUrl(`https://zatlas.app/servers?s=${encodeURIComponent(id)}`)}>{t("On zatlas.app ↗")}</Button>
-      {#if detail && (detail.mods.length || history.serverMods(id).length || dzsaHistory.serverMods(id).length)}
+      {#if detail && (detail.mods.length || history.serverMods(id).length )}
         <Button loading={loadingCleanup} disabled={loadingCleanup || cleaning} onclick={prepareCleanup}>{t("Clean server mods")}</Button>
       {/if}
     </div>
