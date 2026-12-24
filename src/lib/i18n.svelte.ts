@@ -32,7 +32,7 @@ export function setLocale(locale: Locale) {
 export function t(key: string, values?: Record<string, string | number>): string {
   let result = catalogs[i18n.locale][key] ?? key;
   if (values) {
-    result = result.replace(/\\{([a-zA-Z0-9_]+)\\}/g, (match, name: string) =>
+    result = result.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, name: string) =>
       Object.hasOwn(values, name) ? String(values[name]) : match
     );
   }
