@@ -132,6 +132,36 @@ async fn workshop_mods() -> Result<Vec<mods::WorkshopMod>, String> {
     blocking(mods::list).await
 }
 
+/// A preview of the mods that can be removed for one server. protected_ids are mods retained by other Zatlas servers.
+#[tauri::command]
+async fn server_cleanup_plan(
+    id: String,
+    historical_ids: Vec<u64>,
+    protected_ids: Vec<u64>,
+) -> Result<mods::ServerCleanupPlan, String> {
+    blocking(move || mods::server_cleanup_plan(&id, &historical_ids, &protected_ids)).await
+}
+
+/// Unsubscribes from one server's unique mods without touching subscriptions retained by other Zatlas servers.
+#[tauri::command]
+async fn cleanup_server_mods(
+    core: Shared<'_>,
+    id: String,
+    historical_ids: Vec<u64>,
+    protected_ids: Vec<u64>,
+) -> Result<mods::ServerCleanupResult, String> {
+    let core = core.inner().clone();
+    let activity = core
+        .joins
+        .try_reserve()
+        .ok_or("Wait for the current join or Workshop operation to finish before cleaning server mods.")?;
+    blocking(move || {
+        let _activity = activity;
+        mods::cleanup_server(&core.steam, &id, &historical_ids, &protected_ids)
+    })
+    .await
+}
+
 /// Each mod's state and download progress, from Steam.
 #[tauri::command]
 async fn mod_progress(core: Shared<'_>, ids: Vec<u64>) -> Result<Vec<steam::Item>, String> {
@@ -143,7 +173,12 @@ async fn mod_progress(core: Shared<'_>, ids: Vec<u64>) -> Result<Vec<steam::Item
 #[tauri::command]
 async fn update_mods(core: Shared<'_>, ids: Vec<u64>) -> Result<(), String> {
     let core = core.inner().clone();
+    let activity = core
+        .joins
+        .try_reserve()
+        .ok_or("Wait for the current join or Workshop operation to finish.")?;
     blocking(move || {
+        let _activity = activity;
         for id in ids {
             core.steam.call::<bool>(&steam::Request::Download { id })?;
         }
@@ -156,7 +191,12 @@ async fn update_mods(core: Shared<'_>, ids: Vec<u64>) -> Result<(), String> {
 #[tauri::command]
 async fn subscribe_mods(core: Shared<'_>, ids: Vec<u64>) -> Result<(), String> {
     let core = core.inner().clone();
+    let activity = core
+        .joins
+        .try_reserve()
+        .ok_or("Wait for the current join or Workshop operation to finish.")?;
     blocking(move || {
+        let _activity = activity;
         for id in ids {
             core.steam.call::<()>(&steam::Request::Subscribe { id })?;
         }
@@ -169,7 +209,12 @@ async fn subscribe_mods(core: Shared<'_>, ids: Vec<u64>) -> Result<(), String> {
 #[tauri::command]
 async fn unsubscribe_mods(core: Shared<'_>, ids: Vec<u64>) -> Result<(), String> {
     let core = core.inner().clone();
+    let activity = core
+        .joins
+        .try_reserve()
+        .ok_or("Wait for the current join or Workshop operation to finish.")?;
     blocking(move || {
+        let _activity = activity;
         for id in &ids {
             core.steam.call::<()>(&steam::Request::Unsubscribe { id: *id })?;
         }
@@ -275,6 +320,8 @@ fn main() {
             close_game,
             friends,
             workshop_mods,
+            server_cleanup_plan,
+            cleanup_server_mods,
             mod_progress,
             update_mods,
             subscribe_mods,

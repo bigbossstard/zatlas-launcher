@@ -124,6 +124,21 @@ export interface WorkshopMod {
   lastUsed: number;
 }
 
+export interface ServerCleanupMod { id: number; name: string; size: number }
+export interface ServerCleanupPlan {
+  serverName: string;
+  serverMods: number;
+  removable: ServerCleanupMod[];
+  shared: ServerCleanupMod[];
+  notSubscribed: number;
+}
+export interface ServerCleanupFailure { id: number; name: string; error: string }
+export interface ServerCleanupResult {
+  removed: ServerCleanupMod[];
+  keptShared: ServerCleanupMod[];
+  failed: ServerCleanupFailure[];
+}
+
 /** Steam's state bits for a Workshop item, and its download progress */
 export interface ItemProgress { state: number; done: number; total: number }
 export const ITEM = { subscribed: 1, installed: 4, needsUpdate: 8, downloading: 16, pending: 32 } as const;
@@ -161,6 +176,10 @@ export const api = {
   updateMods: (ids: number[]) => invoke<void>("update_mods", { ids }),
   subscribeMods: (ids: number[]) => invoke<void>("subscribe_mods", { ids }),
   unsubscribeMods: (ids: number[]) => invoke<void>("unsubscribe_mods", { ids }),
+  serverCleanupPlan: (id: string, historicalIds: number[], protectedIds: number[]) =>
+    invoke<ServerCleanupPlan>("server_cleanup_plan", { id, historicalIds, protectedIds }),
+  cleanupServerMods: (id: string, historicalIds: number[], protectedIds: number[]) =>
+    invoke<ServerCleanupResult>("cleanup_server_mods", { id, historicalIds, protectedIds }),
   closeGame: () => invoke<void>("close_game"),
 };
 
