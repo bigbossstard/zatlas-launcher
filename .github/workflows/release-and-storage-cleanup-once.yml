@@ -1,0 +1,130 @@
+name: Publish existing installer and clean Actions storage
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/release-and-storage-cleanup-once.yml"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  publish-and-clean:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the latest successful main-branch installer
+        uses: actions/download-artifact@v4
+        with:
+          name: zatlas-windows-installer
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 51685563321
+          path: dist
+
+      - name: Validate installer and calculate checksum
+        id: installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t installers < <(find dist -maxdepth 1 -type f -name '*.exe' -print)
+          if [[ "${#installers[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one Windows installer, found ${#installers[@]}."
+            find dist -maxdepth 2 -type f -print
+            exit 1
+          fi
+          asset="${installers[0]}"
+          sha="$(sha256sum "$asset" | awk '{print $1}')"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Installer: $asset"
+          echo "SHA-256: $sha"
+          file "$asset"
+
+      - name: Publish Zatlas 0.1.0 GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<EOF
+          Windows installer for Zatlas 0.1.0.
+
+          - File: Zatlas_0.1.0_x64-setup.exe
+          - Build source: main commit a649e38b4b82e98597e3c268d906b8771de94ffc
+          - SHA-256: ${{ steps.installer.outputs.sha }}
+
+          The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
+          EOF
+          gh release create v0.1.0 "${{ steps.installer.outputs.asset }}" \
+            --title "Zatlas 0.1.0" \
+            --notes-file release-notes.md \
+            --target a649e38b4b82e98597e3c268d906b8771de94ffc
+
+      - name: Verify published release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view v0.1.0 --json name,tagName,isDraft,assets \
+            --jq '{name, tagName, isDraft, assets: [.assets[] | {name, size, url}]}'
+
+      - name: Delete all Actions artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t ids < <(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[].id')
+          echo "Deleting ${#ids[@]} Actions artifacts."
+          for id in "${ids[@]}"; do
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}" >/dev/null
+            echo "Deleted artifact $id"
+          done
+
+      - name: Delete all Actions caches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t ids < <(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" --jq '.actions_caches[].id')
+          echo "Deleting ${#ids[@]} Actions caches."
+          for id in "${ids[@]}"; do
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" >/dev/null
+            echo "Deleted cache $id"
+          done
+
+      - name: Cancel other queued and running workflow runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t ids < <(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '.workflow_runs[] | select(.status == "queued" or .status == "in_progress" or .status == "pending") | .id')
+          for id in "${ids[@]}"; do
+            if [[ "$id" == "$GITHUB_RUN_ID" ]]; then continue; fi
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/cancel" >/dev/null || true
+            echo "Cancelled workflow run $id"
+          done
+          sleep 5
+
+      - name: Delete historical workflow runs and their logs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t ids < <(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '.workflow_runs[].id')
+          deleted=0
+          for id in "${ids[@]}"; do
+            if [[ "$id" == "$GITHUB_RUN_ID" ]]; then
+              echo "Keeping current cleanup run $id as the final audit record."
+              continue
+            fi
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" >/dev/null
+            deleted=$((deleted + 1))
+            echo "Deleted workflow run $id"
+          done
+          echo "Deleted $deleted historical workflow runs."
