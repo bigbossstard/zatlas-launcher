@@ -41,7 +41,7 @@ pub enum Request {
     Subscribe {
         id: u64,
     },
-    /// unsubscribes and waits for Steam's answer; Steam deletes the files once DayZ (or the helper) isn't running
+    /// unsubscribes and waits for Steam's callback; Zatlas separately verifies state and removes any remaining files
     Unsubscribe {
         id: u64,
     },
