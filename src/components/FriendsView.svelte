@@ -70,7 +70,7 @@
               <span class="note">
                 {#if s}{s.name} · {mapName(s.map)} · {s.players}/{s.maxPlayers}
                 {:else if f.server}On {f.server}
-                {:else}{f.status ?? "{t("In DayZ (Steam doesn't say which server)")}"}{/if}
+                {:else}{f.status ?? t("In DayZ (Steam doesn't say which server)")}{/if}
               </span>
             </span>
             {#if f.server}<Button primary small onclick={() => joining.open(f.server!, s?.name ?? f.server!)}>Join</Button>{/if}
