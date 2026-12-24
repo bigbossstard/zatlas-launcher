@@ -124,7 +124,7 @@ fn parse_rfc3339(value: &str) -> Option<u64> {
     }
 
     let tail = &time_and_zone[8..];
-    let offset = if let Some(pos) = tail.find(['+', '-']) {
+    let offset = if let Some(pos) = tail.find(|character| character == '+' || character == '-') {
         let sign = if tail.as_bytes()[pos] == b'+' { 1 } else { -1 };
         let zone = &tail[pos + 1..];
         let (hours, minutes) = zone.split_once(':')?;
@@ -133,7 +133,7 @@ fn parse_rfc3339(value: &str) -> Option<u64> {
         0
     };
 
-    let adjusted_year = year - i64::from(month <= 2);
+    let adjusted_year = year - if month <= 2 { 1 } else { 0 };
     let era = adjusted_year.div_euclid(400);
     let year_of_era = adjusted_year - era * 400;
     let shifted_month = month + if month > 2 { -3 } else { 9 };
