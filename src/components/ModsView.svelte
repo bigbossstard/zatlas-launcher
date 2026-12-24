@@ -20,7 +20,6 @@
   /** Mods the Workshop says have a newer version but Steam found up to date: id → the Workshop's date. That date also
       changes when the mod's page is edited. */
   const CHECKED = "zatlas.modsChecked";
-  const DAY = 86400;
 
   /** the list as Steam's file has it */
   let fromSteam = $state.raw<WorkshopMod[] | null>(null);
@@ -28,7 +27,7 @@
   let checked = $state.raw<Record<number, number>>(readJson(CHECKED));
   const now = () => Math.floor(Date.now() / 1000);
   /** the list, with the mods unsubscribed from here marked so */
-  const mods = $derived(fromSteam?.map((m) => (m.subscribed && (unsubscribedAt[m.id] > now() - DAY || workshopOverrides.isUnsubscribed(m.id)) ? { ...m, subscribed: false } : m)) ?? null);
+  const mods = $derived(fromSteam?.map((m) => (m.subscribed && (!!unsubscribedAt[m.id] || workshopOverrides.isUnsubscribed(m.id)) ? { ...m, subscribed: false } : m)) ?? null);
   let error = $state("");
   let q = $state("");
   type Sort = "updates" | "name" | "size" | "version" | "used";
@@ -66,18 +65,26 @@
     try {
       fromSteam = await api.workshopMods();
       error = "";
-      // ACF can lag behind Steam. Reconcile Zatlas' verified overrides against live UGC subscription state.
-      const overrides = [...workshopOverrides.ids];
-      if (overrides.length) {
+      // The old release kept unsubscribe markers for only 24 hours. Keep them until live Steam state
+      // proves a later resubscription, so stale ACF entries cannot hide leftover files from the cleanup queue.
+      const markedIds = [...new Set([
+        ...Object.keys(unsubscribedAt).map(Number),
+        ...workshopOverrides.ids,
+      ])];
+      if (markedIds.length) {
         try {
-          const states = await api.modProgress(overrides);
-          const resubscribed = states.flatMap((item, index) => item.state & ITEM.subscribed ? [overrides[index]] : []);
-          if (resubscribed.length) workshopOverrides.clear(resubscribed);
-        } catch { /* Steam may be offline; retain the last verified state and retry on the next refresh. */ }
+          const states = await api.modProgress(markedIds);
+          const resubscribed = new Set(states.flatMap((item, index) =>
+            item.state & ITEM.subscribed ? [markedIds[index]] : []
+          ));
+          if (resubscribed.size) {
+            workshopOverrides.clear([...resubscribed]);
+            saveUnsubscribed(Object.fromEntries(
+              Object.entries(unsubscribedAt).filter(([id]) => !resubscribed.has(Number(id)))
+            ));
+          }
+        } catch { /* Steam may be offline; keep the last unsubscribe marker and retry on refresh. */ }
       }
-      // forget the old one-day compatibility markers once Steam's ACF confirms the item is no longer subscribed
-      const pending = Object.entries(unsubscribedAt).filter(([id]) => fromSteam!.find((m) => m.id === Number(id))?.subscribed);
-      if (pending.length !== Object.keys(unsubscribedAt).length) saveUnsubscribed(Object.fromEntries(pending));
     } catch (e) { error = message(e); }
   }
   onMount(load);
