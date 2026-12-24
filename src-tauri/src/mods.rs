@@ -2,13 +2,13 @@
 //! Workshop items (appworkshop_221100.acf) and the public Workshop API, so no Steam connection is needed. Updating and
 //! unsubscribing go through the Steam helper (steam.rs).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::{api, dayz, join, vdf};
+use crate::{api, dayz, join, steam, vdf};
 
 /// The app's record of its links, `@<name>` → Workshop id, kept in the links folder. DayZ's logs name a mod by its link
 /// (`!zatlas\@<name>`), so this says which mod that was after the link itself is gone (unsubscribed, or removed by
@@ -104,6 +104,44 @@ fn local(dayz: &Path) -> HashMap<u64, LocalMod> {
     out
 }
 
+/// One of the server's Workshop mods that can be removed or must be kept during a server cleanup.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerCleanupMod {
+    pub id: u64,
+    pub name: String,
+    pub size: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerCleanupPlan {
+    pub server_name: String,
+    pub server_mods: usize,
+    /// Subscribed mods not referenced by another uncleaned server in Zatlas' local history.
+    pub removable: Vec<ServerCleanupMod>,
+    /// Subscribed mods also referenced by another uncleaned server in Zatlas' local history.
+    pub shared: Vec<ServerCleanupMod>,
+    /// Server entries that are not subscribed on this PC; these are left alone.
+    pub not_subscribed: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerCleanupFailure {
+    pub id: u64,
+    pub name: String,
+    pub error: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerCleanupResult {
+    pub removed: Vec<ServerCleanupMod>,
+    pub kept_shared: Vec<ServerCleanupMod>,
+    pub failed: Vec<ServerCleanupFailure>,
+}
+
 /// A server's mod, as far as this PC is concerned (the server panel and the join dialog).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -136,6 +174,136 @@ pub fn states(ids: &[u64]) -> Vec<ModState> {
             }
         })
         .collect()
+}
+
+/// Splits a server's mods into removable subscriptions, subscriptions also referenced by another retained Zatlas
+/// server, and entries that are not subscribed on this PC.
+fn partition_cleanup_mods(
+    server_mods: &[api::ModRef],
+    local: &HashMap<u64, LocalMod>,
+    protected: &HashSet<u64>,
+) -> (Vec<ServerCleanupMod>, Vec<ServerCleanupMod>, usize) {
+    let mut removable = Vec::new();
+    let mut shared = Vec::new();
+    let mut not_subscribed = 0;
+    let mut seen = HashSet::new();
+
+    for server_mod in server_mods {
+        if !seen.insert(server_mod.id) {
+            continue;
+        }
+        let Some(installed) = local.get(&server_mod.id).filter(|item| item.subscribed) else {
+            not_subscribed += 1;
+            continue;
+        };
+        let item = ServerCleanupMod {
+            id: server_mod.id,
+            name: server_mod.name.clone(),
+            size: installed.size,
+        };
+        if protected.contains(&server_mod.id) {
+            shared.push(item);
+        } else {
+            removable.push(item);
+        }
+    }
+
+    (removable, shared, not_subscribed)
+}
+
+/// Creates a fresh cleanup preview from the current server API, its last successful Zatlas join, and Steam's local
+/// Workshop manifest. The history IDs cover mods the server may have removed since the last join.
+pub fn server_cleanup_plan(
+    id: &str,
+    historical_ids: &[u64],
+    protected_ids: &[u64],
+) -> Result<ServerCleanupPlan, String> {
+    let detail = api::detail(id)?;
+    let server_name = detail.server.name.clone();
+    let mut names: HashMap<u64, String> = detail.mods.into_iter().map(|m| (m.id, m.name)).collect();
+    let known: HashSet<u64> = names.keys().copied().collect();
+    let historical: HashSet<u64> = historical_ids.iter().copied().collect();
+    let missing: Vec<u64> = historical.difference(&known).copied().collect();
+    let workshop = api::workshop(&missing).ok();
+
+    for id in missing {
+        let name = workshop
+            .as_ref()
+            .and_then(|items| items.get(&id))
+            .map(|item| item.title.clone())
+            .unwrap_or_else(|| format!("Workshop item {id}"));
+        names.insert(id, name);
+    }
+
+    let mut server_mods: Vec<api::ModRef> = names
+        .into_iter()
+        .map(|(id, name)| api::ModRef { id, name })
+        .collect();
+    server_mods.sort_by_key(|item| item.id);
+    let dayz_dir = dayz::dayz_dir()
+        .ok_or("DayZ isn't installed (Steam's library has no DayZ_x64.exe).")?;
+    let installed = local(&dayz_dir);
+    let protected: HashSet<u64> = protected_ids.iter().copied().collect();
+    let (removable, shared, not_subscribed) =
+        partition_cleanup_mods(&server_mods, &installed, &protected);
+
+    Ok(ServerCleanupPlan {
+        server_name,
+        server_mods: server_mods.len(),
+        removable,
+        shared,
+        not_subscribed,
+    })
+}
+
+/// Unsubscribes only the server's subscribed mods that are not referenced by another retained server in Zatlas' history.
+/// Steam may defer deleting the files until DayZ is closed. Successful items also lose their Zatlas junctions.
+pub fn cleanup_server(
+    client: &steam::Steam,
+    id: &str,
+    historical_ids: &[u64],
+    protected_ids: &[u64],
+) -> Result<ServerCleanupResult, String> {
+    let plan = server_cleanup_plan(id, historical_ids, protected_ids)?;
+    if plan.removable.is_empty() {
+        return Ok(ServerCleanupResult {
+            removed: Vec::new(),
+            kept_shared: plan.shared,
+            failed: Vec::new(),
+        });
+    }
+    let status = dayz::StatusReader::default().read();
+    if !status.steam_running || !status.steam_signed_in {
+        return Err("Steam isn't running or isn't signed in. Start Steam and try again.".into());
+    }
+    if status.dayz_started.is_some() {
+        return Err("Close DayZ before cleaning server mods. The game may still be using their files.".into());
+    }
+
+    let mut removed = Vec::new();
+    let mut failed = Vec::new();
+    let mut unlinked = Vec::new();
+
+    for item in &plan.removable {
+        match client.call::<()>(&steam::Request::Unsubscribe { id: item.id }) {
+            Ok(()) => {
+                unlinked.push(item.id);
+                removed.push(item.clone());
+            }
+            Err(error) => failed.push(ServerCleanupFailure {
+                id: item.id,
+                name: item.name.clone(),
+                error,
+            }),
+        }
+    }
+
+    unlink(&unlinked);
+    Ok(ServerCleanupResult {
+        removed,
+        kept_shared: plan.shared,
+        failed,
+    })
 }
 
 /// A row of the Mods tab.
@@ -324,9 +492,31 @@ pub fn unlink(ids: &[u64]) {
 
 #[cfg(test)]
 mod tests {
-    use super::mod_ids;
-    use std::collections::HashMap;
+    use super::{LocalMod, mod_ids, partition_cleanup_mods};
+    use crate::api::ModRef;
+    use std::collections::{HashMap, HashSet};
     use std::path::Path;
+
+    #[test]
+    fn cleanup_keeps_shared_and_ignores_unsubscribed_mods() {
+        let server_mods = vec![
+            ModRef { id: 1, name: "Unique".into() },
+            ModRef { id: 2, name: "Shared".into() },
+            ModRef { id: 3, name: "Not subscribed".into() },
+        ];
+        let local = HashMap::from([
+            (1, LocalMod { size: 100, updated: 0, latest: 0, installed: true, subscribed: true }),
+            (2, LocalMod { size: 200, updated: 0, latest: 0, installed: true, subscribed: true }),
+            (3, LocalMod { size: 300, updated: 0, latest: 0, installed: true, subscribed: false }),
+        ]);
+        let protected = HashSet::from([2]);
+        let (removable, shared, not_subscribed) =
+            partition_cleanup_mods(&server_mods, &local, &protected);
+
+        assert_eq!(removable.iter().map(|m| m.id).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(shared.iter().map(|m| m.id).collect::<Vec<_>>(), vec![2]);
+        assert_eq!(not_subscribed, 1);
+    }
 
     #[test]
     fn ids_from_command_lines() {

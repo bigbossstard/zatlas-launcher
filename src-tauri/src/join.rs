@@ -101,12 +101,25 @@ pub struct Joins {
     cancel: AtomicBool,
 }
 
+/// A reservation shared by joins and destructive Workshop operations.
+pub struct OperationGuard(Arc<Joins>);
+
+impl Drop for OperationGuard {
+    fn drop(&mut self) {
+        self.0.busy.store(false, Ordering::SeqCst);
+    }
+}
+
 impl Joins {
+    pub fn try_reserve(self: &Arc<Self>) -> Option<OperationGuard> {
+        (!self.busy.swap(true, Ordering::SeqCst)).then(|| OperationGuard(self.clone()))
+    }
+
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::SeqCst);
     }
 
-    /// Starts a join on its own thread. Fails at once only when another join is running.
+    /// Starts a join on its own thread. Fails at once when another join or Workshop operation is running.
     pub fn start(
         self: &Arc<Self>,
         app: AppHandle,
@@ -114,12 +127,13 @@ impl Joins {
         settings: Settings,
         req: Request,
     ) -> Result<(), String> {
-        if self.busy.swap(true, Ordering::SeqCst) {
-            return Err("Another join is still running.".into());
-        }
+        let activity = self
+            .try_reserve()
+            .ok_or("Another join or Workshop operation is still running.")?;
         self.cancel.store(false, Ordering::SeqCst);
         let joins = self.clone();
         thread::spawn(move || {
+            let _activity = activity;
             let mut p = Progress {
                 id: req.id.clone(),
                 name: req.id.clone(),
@@ -145,7 +159,6 @@ impl Joins {
                 }
             }
             emit(&app, &p);
-            joins.busy.store(false, Ordering::SeqCst);
         });
         Ok(())
     }

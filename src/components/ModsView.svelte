@@ -71,7 +71,7 @@
   onDestroy(() => clearTimeout(timer));
 
   /** when a mod was last used: by a join from the app or in DayZ's logs, whichever is later */
-  const lastUsed = (id: number) => Math.max(history.using(id)[0]?.at ?? 0, mods?.find((m) => m.id === id)?.lastUsed ?? 0);
+  const lastUsed = (id: number) => Math.max(history.lastUsed(id), mods?.find((m) => m.id === id)?.lastUsed ?? 0);
   const needsUpdate = (m: WorkshopMod) => (m.outdated && checked[m.id] !== m.latest) || (m.subscribed && !m.installed);
   const name = (m: WorkshopMod) => m.title ?? `Workshop item ${m.id}`;
 

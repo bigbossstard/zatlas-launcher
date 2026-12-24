@@ -6,8 +6,11 @@
    * downloaded, out of date, or still to download (and how big). The row's data shows at once while the rest loads.
    */
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { api, message, type ModState, type ServerDetail, type ServerItem } from "../lib/api";
+  import {
+    api, message, type ModState, type ServerCleanupPlan, type ServerCleanupResult, type ServerDetail, type ServerItem
+  } from "../lib/api";
   import { favourites } from "../lib/favourites.svelte";
+  import { history } from "../lib/history.svelte";
   import { chart, countAt } from "../lib/chart";
   import { counts as liveCounts } from "../lib/counts.svelte";
   import { bytes, DOUBT, FAKE_NOTE, mapName, pingTone, sameVersion } from "../lib/format";
@@ -25,6 +28,11 @@
   let error = $state("");
   let copied = $state(false);
   let invited = $state(false);
+  let cleanupPlan = $state<ServerCleanupPlan | null>(null);
+  let cleanupResult = $state<ServerCleanupResult | null>(null);
+  let cleanupError = $state("");
+  let loadingCleanup = $state(false);
+  let cleaning = $state(false);
   let hours = $state(24);
   /** the pointer's place on the chart, 0 to 1 */
   let hover = $state<number | null>(null);
@@ -82,6 +90,42 @@
   async function copy() {
     try { await navigator.clipboard.writeText(address); copied = true; setTimeout(() => (copied = false), 1500); } catch { /* no clipboard */ }
   }
+
+  async function prepareCleanup() {
+    loadingCleanup = true;
+    cleanupPlan = null;
+    cleanupError = "";
+    cleanupResult = null;
+    try {
+      cleanupPlan = await api.serverCleanupPlan(id, history.serverMods(id), history.protectedMods(id));
+    } catch (e) {
+      cleanupError = message(e);
+    } finally {
+      loadingCleanup = false;
+    }
+  }
+
+  async function cleanServerMods() {
+    if (!cleanupPlan) return;
+    cleaning = true;
+    cleanupError = "";
+    try {
+      const result = await api.cleanupServerMods(id, history.serverMods(id), history.protectedMods(id));
+      history.markCleaned(id);
+      cleanupResult = result;
+      cleanupPlan = null;
+      if (detail?.mods.length) {
+        try {
+          const current = await api.modStates(detail.mods.map((m) => m.id));
+          states = new Map(current.map((m) => [m.id, m]));
+        } catch { /* the cleanup succeeded; the panel can refresh its mod states next time */ }
+      }
+    } catch (e) {
+      cleanupError = message(e);
+    } finally {
+      cleaning = false;
+    }
+  }
 </script>
 
 <aside class="panel">
@@ -110,11 +154,79 @@
       </div>
     {/if}
     <div class="buttons">
-      <Button primary onclick={() => joining.open(id, s.name)}>Join</Button>
+      <Button primary disabled={cleaning} onclick={() => joining.open(id, s.name)}>Join</Button>
       <Button aria-pressed={fav} onclick={() => favourites.toggle({ id, name: s.name })}>{fav ? "★ Favourite" : "☆ Favourite"}</Button>
       <Button onclick={copyInvite} title="A link for Discord or a friend: it opens this server in Zatlas">{invited ? "Invite link copied" : "Copy invite link"}</Button>
       <Button onclick={() => openUrl(`https://zatlas.app/servers?s=${encodeURIComponent(id)}`)}>On zatlas.app ↗</Button>
+      {#if detail && (detail.mods.length || history.serverMods(id).length)}
+        <Button loading={loadingCleanup} disabled={loadingCleanup || cleaning} onclick={prepareCleanup}>Clean server mods</Button>
+      {/if}
     </div>
+
+    {#if cleanupError}<p class="danger">{cleanupError}</p>{/if}
+    {#if cleanupPlan}
+      <section class="cleanup">
+        <h3 class="plate">Clean mods for {cleanupPlan.serverName}</h3>
+        {#if cleanupPlan.removable.length}
+          <p>
+            Unsubscribe from <b>{cleanupPlan.removable.length} mods</b>
+            {#if cleanupPlan.removable.some((m) => m.size > 0)}
+              ({bytes(cleanupPlan.removable.reduce((size, m) => size + m.size, 0))} on disk)
+            {/if}.
+            Steam removes their files after DayZ is closed.
+          </p>
+        {:else}
+          <p>No subscribed mods unique to this server were found. Nothing will be unsubscribed.</p>
+        {/if}
+        {#if cleanupPlan.shared.length}
+          <p class="note">
+            {cleanupPlan.shared.length} shared {cleanupPlan.shared.length === 1 ? "mod is" : "mods are"} also used by other servers retained in Zatlas' history and will be kept.
+          </p>
+        {/if}
+        {#if cleanupPlan.notSubscribed}
+          <p class="note">{cleanupPlan.notSubscribed} server entries are not subscribed on this PC and will be ignored.</p>
+        {/if}
+        <p class="warn">
+          Protection only covers other servers in Zatlas' local join history. Servers joined through other launchers, or no longer present in that history, cannot be detected and may use these mods too.
+        </p>
+        {#if cleanupPlan.removable.length && live.now?.dayzStarted}
+          <p class="warn">Close DayZ before cleaning so Steam can safely remove the files.</p>
+        {/if}
+        <div class="buttons">
+          <Button small disabled={cleaning} onclick={() => (cleanupPlan = null)}>Cancel</Button>
+          <Button
+            small
+            primary
+            loading={cleaning}
+            disabled={cleaning || !!(cleanupPlan.removable.length && live.now?.dayzStarted)}
+            onclick={cleanServerMods}
+          >
+            {cleanupPlan.removable.length ? (live.now?.dayzStarted ? "Close DayZ first" : "Unsubscribe and clean") : "Finish"}
+          </Button>
+        </div>
+      </section>
+    {/if}
+    {#if cleanupResult}
+      <section class="cleanup result">
+        <p>
+          {#if cleanupResult.removed.length}
+            { `Unsubscribed from ${cleanupResult.removed.length} mods for this server. Steam may finish deleting their files after DayZ closes.` }
+          {:else if cleanupResult.failed.length}
+            Couldn't unsubscribe from any of this server's unique mods.
+          {:else}
+            No subscriptions needed to be removed for this server.
+          {/if}
+        </p>
+        {#if cleanupResult.keptShared.length}
+          <p class="note">{`${cleanupResult.keptShared.length} shared mods were kept. They will no longer be protected by this server during future cleanups.`}</p>
+        {/if}
+        {#if cleanupResult.failed.length}
+          <p class="warn">Some mods could not be unsubscribed:</p>
+          <ul>{#each cleanupResult.failed as item (item.id)}<li>{item.name}: {item.error}</li>{/each}</ul>
+        {/if}
+        <div class="buttons"><Button small onclick={() => (cleanupResult = null)}>Dismiss</Button></div>
+      </section>
+    {/if}
 
     <dl>
       <dt>Address</dt><dd><code>{address}</code> <button type="button" class="link" onclick={copy}>{copied ? "Copied" : "Copy"}</button></dd>
@@ -214,6 +326,10 @@
   .doubts p, .doubts ul { margin: 0; }
   .doubts ul { padding-left: 18px; }
   .buttons { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+  .cleanup { display: grid; gap: var(--s-3); padding: var(--s-4); background: var(--inset); border-radius: var(--r-small); }
+  .cleanup h3, .cleanup p, .cleanup ul { margin: 0; }
+  .cleanup ul { padding-left: 18px; font-size: var(--t-body-small); }
+  .cleanup .buttons { justify-content: flex-end; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s-2) var(--s-5); margin: 0; font-size: var(--t-body-small); }
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
