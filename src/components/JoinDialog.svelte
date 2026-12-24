@@ -93,7 +93,7 @@
           </label>
         {/if}
         {#if s.password !== false}
-          <label class="pw"><span>{t("Password")} <span class="note">{s.password ? "{t("(this server needs one)")}" : "{t("(only if the server has one)")}"}</span></span>
+          <label class="pw"><span>{t("Password")} <span class="note">{s.password ? t("(this server needs one)") : t("(only if the server has one)")}</span></span>
             <input class="field" type="password" bind:value={password} autocomplete="off" />
           </label>
         {/if}
@@ -102,33 +102,33 @@
         {/if}
         {#if otherBusy}<p class="warn">{t("Another join is still running.")}</p>{/if}
         <div class="buttons">
-          <Button onclick={() => joining.close()}{t("Cancel")}</Button>
+          <Button onclick={() => joining.close()}>{t("Cancel")}</Button>
           <Button primary disabled={!s.queryPort || otherBusy} onclick={() => joining.start(target.id, s.name, password, running, waitForRoom)}>
-            {todo.length ? `Get ${todo.length} mod${todo.length === 1 ? "" : "s"} and ${waitForRoom ? "wait for a slot" : "join"}` : waitForRoom ? "Wait for a slot" : "Join"}
+            {todo.length ? t("Get {count} mods and {action}", { count: todo.length, action: waitForRoom ? t("wait for a slot") : t("join") }) : waitForRoom ? t("Wait for a slot") : t("Join")}
           </Button>
         </div>
       {/if}
     {:else if p.phase === "mods"}
-      <p>{p.mods.length ? `Mods: ${ready} of ${wanted} ready` : "Getting the server's details…"}</p>
+      <p>{p.mods.length ? t("Mods: {ready} of {total} ready", { ready, total: wanted }) : t("Getting the server's details…")}</p>
       <ul class="progress">
         {#each p.mods.filter((m) => m.state !== "ready" && m.state !== "skipped") as m (m.id)}
           <li>
             <span class="pname">{m.name}</span>
-            <span class="note">{m.state === "downloading" && m.total ? `${bytes(m.done)} / ${bytes(m.total)}` : m.state === "subscribing" ? "subscribing" : "waiting for Steam"}</span>
+            <span class="note">{m.state === "downloading" && m.total ? `${bytes(m.done)} / ${bytes(m.total)}` : m.state === "subscribing" ? t("subscribing") : t("waiting for Steam")}</span>
             <span class="bar"><i style:width="{m.total ? (m.done / m.total) * 100 : 0}%"></i></span>
           </li>
         {/each}
       </ul>
       <div class="buttons">
-        <Button onclick={() => api.cancelJoin()}{t("Cancel join")}</Button>
-        <Button onclick={() => joining.close()}{t("Hide")}</Button>
+        <Button onclick={() => api.cancelJoin()}>{t("Cancel join")}</Button>
+        <Button onclick={() => joining.close()}>{t("Hide")}</Button>
       </div>
     {:else if p.phase === "waiting"}
-      <p>{`Waiting for a free slot: ${p.slots ? `${p.slots.players}/${p.slots.max} players` : "the server didn't answer, asking again"}`}</p>
+      <p>{t("Waiting for a free slot: {status}", { status: p.slots ? `${p.slots.players}/${p.slots.max} ${t("players")}` : t("the server didn't answer, asking again") })}</p>
       <p class="note">{`Waiting ${waited}. Zatlas asks the server every 5 seconds and starts DayZ as soon as there's room; the app flashes in the taskbar when it does. DayZ takes about a minute to get in, so on a busy server the slot can be taken again.`}</p>
       <div class="buttons">
-        <Button onclick={() => api.cancelJoin()}{t("Stop waiting")}</Button>
-        <Button onclick={() => joining.close()}>Hide</Button>
+        <Button onclick={() => api.cancelJoin()}>{t("Stop waiting")}</Button>
+        <Button onclick={() => joining.close()}>{t("Hide")}</Button>
       </div>
     {:else if p.phase === "starting"}
       <p>{t("Starting DayZ…")}</p>
@@ -136,13 +136,13 @@
       <LaunchView launch={joining.launch?.id === target.id ? joining.launch : null} onagain={() => joining.start(target.id, p.name, password, true)} />
       {#if skipped.length}<p class="note">{`Skipped, not on the Workshop: ${skipped.map((m) => m.name).join(", ")}. If the server needs one of them, it says so when you join.`}</p>{/if}
     {:else if p.phase === "cancelled"}
-      <p>{p.mods.some((m) => m.state !== "ready" && m.state !== "skipped") ? "Cancelled. Steam keeps downloading the mods it had started." : "Cancelled."}</p>
-      <div class="buttons"><Button onclick={() => joining.close()}{t("Close")}</Button></div>
+      <p>{p.mods.some((m) => m.state !== "ready" && m.state !== "skipped") ? t("Cancelled. Steam keeps downloading the mods it had started.") : t("Cancelled.")}</p>
+      <div class="buttons"><Button onclick={() => joining.close()}>{t("Close")}</Button></div>
     {:else}
       <p class="danger">{p.message}</p>
       <div class="buttons">
-        <Button onclick={() => joining.close()}>Close</Button>
-        <Button primary onclick={() => joining.start(target.id, p.name, password, running, waitForRoom)}{t("Try again")}</Button>
+        <Button onclick={() => joining.close()}>{t("Close")}</Button>
+        <Button primary onclick={() => joining.start(target.id, p.name, password, running, waitForRoom)}>{t("Try again")}</Button>
       </div>
     {/if}
   </div>
