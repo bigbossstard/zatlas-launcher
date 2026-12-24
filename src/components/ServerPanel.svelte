@@ -11,6 +11,7 @@
   } from "../lib/api";
   import { favourites } from "../lib/favourites.svelte";
   import { history } from "../lib/history.svelte";
+  import { dzsaHistory } from "../lib/dzsa.svelte";
   import { chart, countAt } from "../lib/chart";
   import { counts as liveCounts } from "../lib/counts.svelte";
   import { bytes, DOUBT, FAKE_NOTE, mapName, pingTone, sameVersion } from "../lib/format";
@@ -91,13 +92,22 @@
     try { await navigator.clipboard.writeText(address); copied = true; setTimeout(() => (copied = false), 1500); } catch { /* no clipboard */ }
   }
 
+  function cleanupHistory() {
+    return {
+      historical: [...new Set([...history.serverMods(id), ...dzsaHistory.serverMods(id)])],
+      protected: [...new Set([...history.protectedMods(id), ...dzsaHistory.protectedMods(id)])],
+    };
+  }
+
   async function prepareCleanup() {
     loadingCleanup = true;
     cleanupPlan = null;
     cleanupError = "";
     cleanupResult = null;
     try {
-      cleanupPlan = await api.serverCleanupPlan(id, history.serverMods(id), history.protectedMods(id));
+      await dzsaHistory.refresh();
+      const known = cleanupHistory();
+      cleanupPlan = await api.serverCleanupPlan(id, known.historical, known.protected);
     } catch (e) {
       cleanupError = message(e);
     } finally {
@@ -110,7 +120,8 @@
     cleaning = true;
     cleanupError = "";
     try {
-      const result = await api.cleanupServerMods(id, history.serverMods(id), history.protectedMods(id));
+      const known = cleanupHistory();
+      const result = await api.cleanupServerMods(id, known.historical, known.protected);
       history.markCleaned(id);
       cleanupResult = result;
       cleanupPlan = null;
@@ -158,7 +169,7 @@
       <Button aria-pressed={fav} onclick={() => favourites.toggle({ id, name: s.name })}>{fav ? "★ Favourite" : "☆ Favourite"}</Button>
       <Button onclick={copyInvite} title="A link for Discord or a friend: it opens this server in Zatlas">{invited ? "Invite link copied" : "Copy invite link"}</Button>
       <Button onclick={() => openUrl(`https://zatlas.app/servers?s=${encodeURIComponent(id)}`)}>On zatlas.app ↗</Button>
-      {#if detail && (detail.mods.length || history.serverMods(id).length)}
+      {#if detail && (detail.mods.length || history.serverMods(id).length || dzsaHistory.serverMods(id).length)}
         <Button loading={loadingCleanup} disabled={loadingCleanup || cleaning} onclick={prepareCleanup}>Clean server mods</Button>
       {/if}
     </div>
@@ -180,14 +191,14 @@
         {/if}
         {#if cleanupPlan.shared.length}
           <p class="note">
-            {cleanupPlan.shared.length} shared {cleanupPlan.shared.length === 1 ? "mod is" : "mods are"} also used by other servers retained in Zatlas' history and will be kept.
+            {cleanupPlan.shared.length} shared {cleanupPlan.shared.length === 1 ? "mod is" : "mods are"} also used by other servers found in Zatlas or DZSA history and will be kept.
           </p>
         {/if}
         {#if cleanupPlan.notSubscribed}
           <p class="note">{cleanupPlan.notSubscribed} server entries are not subscribed on this PC and will be ignored.</p>
         {/if}
         <p class="warn">
-          Protection only covers other servers in Zatlas' local join history. Servers joined through other launchers, or no longer present in that history, cannot be detected and may use these mods too.
+          Protection covers other servers found in Zatlas' join history and DZSA's recent joins and favourites. Servers absent from both histories, or played through other launchers, may still use these mods.
         </p>
         {#if cleanupPlan.removable.length && live.now?.dayzStarted}
           <p class="warn">Close DayZ before cleaning so Steam can safely remove the files.</p>
