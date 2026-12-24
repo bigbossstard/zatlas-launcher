@@ -145,6 +145,7 @@ pub struct ServerCleanupResult {
     pub removed: Vec<ServerCleanupMod>,
     pub kept_shared: Vec<ServerCleanupMod>,
     pub failed: Vec<ServerCleanupFailure>,
+    pub verification: Vec<WorkshopRemovalOutcome>,
 }
 
 
@@ -456,11 +457,11 @@ pub fn unsubscribe_and_remove(
 
         let content_root = match &content {
             Ok(root) => root,
-            Err(_) => {
+            Err(error) => {
                 outcomes.push(WorkshopRemovalOutcome {
-                    id, name, status: "already_absent".into(), path: path_text, size: 0,
+                    id, name, status: "verification_failed".into(), path: path_text.clone(), size: 0,
                     steam_subscribed: Some(false), steam_downloading: Some(false),
-                    folder_exists: false, detail: "Steam's DayZ Workshop content directory is absent; no item files remain there.".into(),
+                    folder_exists: initial_folder_exists, detail: format!("Couldn't resolve the Steam Workshop content path: {error}. No files were touched."),
                 });
                 continue;
             }
@@ -509,27 +510,33 @@ pub fn unsubscribe_and_remove(
 
         match fs::remove_dir_all(&path) {
             Ok(()) => {
-                if fs::symlink_metadata(&path).is_ok() {
-                    outcomes.push(WorkshopRemovalOutcome {
+                match fs::symlink_metadata(&path) {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        unlink(&[id]);
+                        let verified_state = item_state(client, id).ok();
+                        let verified_subscribed = verified_state.as_ref().map(|item| item.state().contains(ItemState::SUBSCRIBED));
+                        let verified_busy = verified_state.as_ref().map(|item| item.state().intersects(ItemState::DOWNLOADING | ItemState::DOWNLOAD_PENDING));
+                        let detail = match (verified_subscribed, verified_busy) {
+                            (Some(false), Some(false)) => "Verified: Steam live state is unsubscribed and idle; the numeric Workshop folder is absent.".to_string(),
+                            _ => "The numeric Workshop folder is absent on disk. A final Steam-state recheck failed or changed; refresh Steam before treating this as fully settled.".to_string(),
+                        };
+                        let status = if verified_subscribed == Some(false) && verified_busy == Some(false) { "removed" } else { "verification_failed" };
+                        outcomes.push(WorkshopRemovalOutcome {
+                            id, name, status: status.into(), path: path.display().to_string(), size,
+                            steam_subscribed: verified_subscribed, steam_downloading: verified_busy,
+                            folder_exists: false, detail,
+                        });
+                    }
+                    Ok(_) => outcomes.push(WorkshopRemovalOutcome {
                         id, name, status: "file_delete_failed".into(), path: path.display().to_string(), size,
                         steam_subscribed: Some(false), steam_downloading: Some(false),
                         folder_exists: true, detail: "Windows reported success, but the Workshop folder still exists.".into(),
-                    });
-                } else {
-                    unlink(&[id]);
-                    let verified_state = item_state(client, id).ok();
-                    let verified_subscribed = verified_state.as_ref().map(|item| item.state().contains(ItemState::SUBSCRIBED));
-                    let verified_busy = verified_state.as_ref().map(|item| item.state().intersects(ItemState::DOWNLOADING | ItemState::DOWNLOAD_PENDING));
-                    let detail = match (verified_subscribed, verified_busy) {
-                        (Some(false), Some(false)) => "Verified: Steam live state is unsubscribed and idle; the numeric Workshop folder is absent.".to_string(),
-                        _ => "The numeric Workshop folder is absent on disk. A final Steam-state recheck failed or changed; refresh Steam before treating this as fully settled.".to_string(),
-                    };
-                    let status = if verified_subscribed == Some(false) && verified_busy == Some(false) { "removed" } else { "verification_failed" };
-                    outcomes.push(WorkshopRemovalOutcome {
-                        id, name, status: status.into(), path: path.display().to_string(), size,
-                        steam_subscribed: verified_subscribed, steam_downloading: verified_busy,
-                        folder_exists: false, detail,
-                    });
+                    }),
+                    Err(error) => outcomes.push(WorkshopRemovalOutcome {
+                        id, name, status: "file_delete_failed".into(), path: path.display().to_string(), size,
+                        steam_subscribed: Some(false), steam_downloading: Some(false),
+                        folder_exists: true, detail: format!("Couldn't verify whether the Workshop folder was removed: {error}."),
+                    }),
                 }
             }
             Err(error) => outcomes.push(WorkshopRemovalOutcome {
@@ -557,6 +564,7 @@ pub fn cleanup_server(
             removed: Vec::new(),
             kept_shared: plan.shared,
             failed: Vec::new(),
+            verification: Vec::new(),
         });
     }
     let status = dayz::StatusReader::default().read();
@@ -571,19 +579,19 @@ pub fn cleanup_server(
     let batch = unsubscribe_and_remove(client, &ids)?;
     let mut removed = Vec::new();
     let mut failed = Vec::new();
-    for outcome in batch.outcomes {
+    for outcome in &batch.outcomes {
         if outcome.status == "removed" || outcome.status == "already_absent" {
-            removed.push(ServerCleanupMod { id: outcome.id, name: outcome.name, size: outcome.size });
+            removed.push(ServerCleanupMod { id: outcome.id, name: outcome.name.clone(), size: outcome.size });
         } else {
             failed.push(ServerCleanupFailure {
                 id: outcome.id,
-                name: outcome.name,
+                name: outcome.name.clone(),
                 error: format!("{} ({})", outcome.detail, outcome.path),
                 steam_subscribed: outcome.steam_subscribed.unwrap_or(true),
             });
         }
     }
-    Ok(ServerCleanupResult { removed, kept_shared: plan.shared, failed })
+    Ok(ServerCleanupResult { removed, kept_shared: plan.shared, failed, verification: batch.outcomes })
 }
 
 /// A row of the Mods tab.
