@@ -181,6 +181,7 @@ pub struct ModState {
     /// the download size from the Workshop
     pub size: u64,
     pub installed: bool,
+    pub subscribed: bool,
     /// installed, but the Workshop has a newer version
     pub outdated: bool,
     /// public on the Workshop (also true when the Workshop couldn't be reached); a join skips the others
