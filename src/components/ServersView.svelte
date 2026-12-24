@@ -19,6 +19,7 @@
   import Button from "./Button.svelte";
   import ServerPanel from "./ServerPanel.svelte";
   import Star from "./Star.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   const PAGE = 60;
   let q = $state("");
@@ -134,37 +135,37 @@
       </p>
     {/if}
     <div class="filters">
-      <input class="field search" type="search" placeholder="Search servers, e.g. a name or an IP" bind:value={q} oninput={onType} aria-label="Search servers" />
-      <select class="field" bind:value={map} aria-label="Map">
-        <option value="">All maps</option>
+      <input class="field search" type="search" placeholder={t("Search servers, e.g. a name or an IP")} bind:value={q} oninput={onType} aria-label={t("Search servers")} />
+      <select class="field" bind:value={map} aria-label={t("Map")}>
+        <option value="">{t("All maps")}</option>
         {#each maps as m (m.map)}<option value={m.map}>{mapName(m.map)} ({m.servers})</option>{/each}
       </select>
-      <div class="seg" role="group" aria-label="Mods">
-        <button type="button" aria-pressed={modded === ""} onclick={() => (modded = "")}>All</button>
-        <button type="button" aria-pressed={modded === "0"} onclick={() => (modded = "0")}>Vanilla</button>
-        <button type="button" aria-pressed={modded === "1"} onclick={() => (modded = "1")}>Modded</button>
+      <div class="seg" role="group" aria-label={t("Mods")}>
+        <button type="button" aria-pressed={modded === ""} onclick={() => (modded = "")}>{t("All")}</button>
+        <button type="button" aria-pressed={modded === "0"} onclick={() => (modded = "0")}>{t("Vanilla")}</button>
+        <button type="button" aria-pressed={modded === "1"} onclick={() => (modded = "1")}>{t("Modded")}</button>
       </div>
-      <div class="seg" role="group" aria-label="View">
+      <div class="seg" role="group" aria-label={t("View")}>
         <button type="button" aria-pressed={person === ""} onclick={() => (person = "")}>1PP + 3PP</button>
         <button type="button" aria-pressed={person === "first"} onclick={() => (person = "first")}>1PP</button>
         <button type="button" aria-pressed={person === "third"} onclick={() => (person = "third")}>3PP</button>
       </div>
-      <select class="field" bind:value={minPlayers} aria-label="Players">
-        <option value={0}>Any players</option>
-        <option value={1}>1+ players</option>
-        <option value={10}>10+ players</option>
-        <option value={30}>30+ players</option>
-        <option value={60}>60+ players</option>
+      <select class="field" bind:value={minPlayers} aria-label={t("Players")}>
+        <option value={0}>{t("Any players")}</option>
+        <option value={1}>{t("1+ players")}</option>
+        <option value={10}>{t("10+ players")}</option>
+        <option value={30}>{t("30+ players")}</option>
+        <option value={60}>{t("60+ players")}</option>
       </select>
-      <select class="field" bind:value={maxPing} aria-label="Ping">
-        <option value={0}>Any ping</option>
-        <option value={50}>Ping up to 50 ms</option>
-        <option value={80}>Ping up to 80 ms</option>
-        <option value={100}>Ping up to 100 ms</option>
-        <option value={150}>Ping up to 150 ms</option>
+      <select class="field" bind:value={maxPing} aria-label={t("Ping")}>
+        <option value={0}>{t("Any ping")}</option>
+        <option value={50}>{t("Ping up to 50 ms")}</option>
+        <option value={80}>{t("Ping up to 80 ms")}</option>
+        <option value={100}>{t("Ping up to 100 ms")}</option>
+        <option value={150}>{t("Ping up to 150 ms")}</option>
       </select>
-      <div class="seg" role="group" aria-label="Show">
-        <button type="button" aria-pressed={!favView} onclick={() => (favView = false)}>All servers</button>
+      <div class="seg" role="group" aria-label={t("Show")}>
+        <button type="button" aria-pressed={!favView} onclick={() => (favView = false)}>{t("All servers")}</button>
         <button type="button" aria-pressed={favView} onclick={() => (favView = true)}>Favourites ({favourites.list.length})</button>
       </div>
       {#if facets}
@@ -178,7 +179,7 @@
           {/if}
           <label class="toggle">
             <input type="checkbox" bind:checked={noPassword} />
-            <span>Hide servers with a password</span>
+            <span>{t("Hide servers with a password")}</span>
           </label>
         </div>
       {/if}
@@ -188,13 +189,13 @@
       {#if status === "error"}
         <p class="empty danger">{error}</p>
       {:else if status === "loading" && !items.length}
-        <p class="empty note">Loading servers…</p>
+        <p class="empty note">{t("Loading servers…")}</p>
       {:else if !items.length && !missingFavs.length}
-        <p class="empty note">{favView ? "No favourites yet: press the star on a server to keep it here." : filtered() ? "No server matches with these filters." : "No server matches."}</p>
+        <p class="empty note">{favView ? "{t("No favourites yet: press the star on a server to keep it here.")}" : filtered() ? "{t("No server matches with these filters.")}" : "{t("No server matches.")}"}</p>
         {#if unfiltered}
           <p class="hint">
             <span>{`${unfiltered.toLocaleString()} server${unfiltered === 1 ? "" : "s"} match “${q.trim()}” without the filters.`}</span>
-            <Button small onclick={clearFilters}>Clear filters</Button>
+            <Button small onclick={clearFilters}>{t("Clear filters")}</Button>
           </p>
         {/if}
       {:else}
@@ -204,7 +205,7 @@
         </p>
         <table>
           <thead>
-            <tr><th class="c-name">Server</th><th>Map</th><th class="c-num" title="Measured from this PC">Ping</th><th class="c-num">Players</th><th><span class="sr-only">Join</span></th></tr>
+            <tr><th class="c-name">{t("Server")}</th><th>{t("Map")}</th><th class="c-num" title={t("Measured from this PC")}>Ping</th><th class="c-num">{t("Players")}</th><th><span class="sr-only">Join</span></th></tr>
           </thead>
           <tbody>
             {#each shown as s (s.id)}
@@ -222,10 +223,10 @@
                   <div class="tags">
                     <span>{s.firstPerson ? "1PP" : "3PP"}</span>
                     <span>{s.modded ? (s.modCount ? `${s.modCount} mods` : "Modded") : "Vanilla"}</span>
-                    {#if s.password}<span title="Needs a password to join">Password</span>{/if}
+                    {#if s.password}<span title={t("Needs a password to join")}>{t("Password")}</span>{/if}
                     {#if s.queue > 0}<span class="warn">Queue {s.queue}</span>{/if}
-                    {#if s.farm}<span class="fake" title={FAKE_NOTE}>Likely fake</span>{/if}
-                    {#if !sameVersion(s.version, local)}<span class="warn" title="This PC has DayZ {local}">Version {s.version}</span>{/if}
+                    {#if s.farm}<span class="fake" title={FAKE_NOTE}>{t("Likely fake")}</span>{/if}
+                    {#if !sameVersion(s.version, local)}<span class="warn" title={t("This PC has DayZ {version}", { version: local ?? "" })}>Version {s.version}</span>{/if}
                   </div>
                 </td>
                 <td>{mapName(s.map)}</td>
@@ -239,10 +240,10 @@
                     {/key}
                   {/if}
                 </td>
-                <td class="c-num">{#if s.doubt.length}<span class="doubt" role="img" aria-label="Count doubtful" title={DOUBT_TITLE}>?</span>{/if}{#if s.queryPort}
+                <td class="c-num">{#if s.doubt.length}<span class="doubt" role="img" aria-label={t("Count doubtful")} title={t("Count doubtful")}>?</span>{/if}{#if s.queryPort}
                     {#key counts.refreshed(s.id)}
                       <button type="button" class="recount" class:none={asked === null} class:busy={counts.busy(s.id)} class:flash={counts.refreshed(s.id) > 0}
-                        title={asked === null ? "No answer, so this is zatlas.app's count. Press to ask again" : "Press to ask the server for its count now"}
+                        title={asked === null ? t("No answer, so this is zatlas.app's count. Press to ask again") : t("Press to ask the server for its count now")}
                         onclick={(e) => { e.stopPropagation(); counts.refresh(s); }}><b>{players}</b><span class="note">/{max}</span><span class="again" aria-hidden="true">↻</span></button>
                     {/key}
                   {:else}<b>{players}</b><span class="note">/{max}</span>{/if}
@@ -256,10 +257,10 @@
           <p class="empty note">{`None of the ${items.length} servers loaded so far has a ping up to ${maxPing} ms.`}</p>
         {/if}
         {#if !favView && items.length < total}
-          <p class="more"><Button loading={more} onclick={() => load(items.length)}>Show more</Button></p>
+          <p class="more"><Button loading={more} onclick={() => load(items.length)}>{t("Show more")}</Button></p>
         {/if}
         {#if missingFavs.length}
-          <h2 class="plate">Offline favourites</h2>
+          <h2 class="plate">{t("Offline favourites")}</h2>
           <ul class="offline">
             {#each missingFavs as f (f.id)}<li oncontextmenu={(e) => menu.show(e, serverMenu(f), { title: f.name })}><Star id={f.id} name={f.name} /><span>{f.name}</span><code class="note">{f.id}</code></li>{/each}
           </ul>
