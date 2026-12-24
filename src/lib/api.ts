@@ -61,7 +61,7 @@ export interface Facets {
 }
 
 /** `onWorkshop` false: gone or private on the Workshop (servers list such mods, often server-side ones); a join skips it */
-export interface ModState { id: number; title: string | null; size: number; installed: boolean; outdated: boolean; onWorkshop: boolean }
+export interface ModState { id: number; title: string | null; size: number; installed: boolean; subscribed: boolean; outdated: boolean; onWorkshop: boolean }
 
 export interface JoinProgress {
   id: string;
@@ -132,7 +132,19 @@ export interface ServerCleanupPlan {
   shared: ServerCleanupMod[];
   notSubscribed: number;
 }
-export interface ServerCleanupFailure { id: number; name: string; error: string }
+export interface ServerCleanupFailure { id: number; name: string; error: string; steamSubscribed: boolean }
+export interface WorkshopRemovalOutcome {
+  id: number;
+  name: string;
+  status: string;
+  path: string;
+  size: number;
+  steamSubscribed: boolean | null;
+  steamDownloading: boolean | null;
+  folderExists: boolean;
+  detail: string;
+}
+export interface WorkshopRemovalBatch { outcomes: WorkshopRemovalOutcome[] }
 export interface ServerCleanupResult {
   removed: ServerCleanupMod[];
   keptShared: ServerCleanupMod[];
@@ -192,7 +204,7 @@ export const api = {
   modProgress: (ids: number[]) => invoke<ItemProgress[]>("mod_progress", { ids }),
   updateMods: (ids: number[]) => invoke<void>("update_mods", { ids }),
   subscribeMods: (ids: number[]) => invoke<void>("subscribe_mods", { ids }),
-  unsubscribeMods: (ids: number[]) => invoke<void>("unsubscribe_mods", { ids }),
+  unsubscribeMods: (ids: number[]) => invoke<WorkshopRemovalBatch>("unsubscribe_mods", { ids }),
   serverCleanupPlan: (id: string, historicalIds: number[], protectedIds: number[]) =>
     invoke<ServerCleanupPlan>("server_cleanup_plan", { id, historicalIds, protectedIds }),
   cleanupServerMods: (id: string, historicalIds: number[], protectedIds: number[]) =>
