@@ -56,6 +56,8 @@ pub struct Server {
     pub ip: String,
     pub game_port: u16,
     pub query_port: Option<u16>,
+    #[serde(default)]
+    pub modded: bool,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
