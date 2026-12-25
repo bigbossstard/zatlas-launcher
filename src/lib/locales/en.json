@@ -286,5 +286,14 @@
   "{count} Workshop folders removed and verified.": "{count} Workshop folders removed and verified.",
   "No Workshop folders were fully verified as removed. {count} items need attention.": "No Workshop folders were fully verified as removed. {count} items need attention.",
   "Zatlas removes and verifies the Workshop folders after Steam confirms unsubscribe and DayZ/BattlEye are closed.": "Zatlas removes and verifies the Workshop folders after Steam confirms unsubscribe and DayZ/BattlEye are closed.",
-  "Close DayZ and BattlEye before Zatlas removes the files.": "Close DayZ and BattlEye before Zatlas removes the files."
+  "Close DayZ and BattlEye before Zatlas removes the files.": "Close DayZ and BattlEye before Zatlas removes the files.",
+  "Live server list: {count} client mods": "Live server list: {count} client mods",
+  "{count} missing or outdated": "{count} missing or outdated",
+  "Verify {count} mods and {action}": "Verify {count} mods and {action}",
+  "Checking files": "Checking files",
+  "Repairing incomplete files": "Repairing incomplete files",
+  "The live server mod list could not be verified. The catalogue list may be incomplete; joining will be blocked until DZSA responds.": "The live server mod list could not be verified. The catalogue list may be incomplete; joining will be blocked until DZSA responds.",
+  "You have all listed mods on disk; Zatlas will verify their contents before launch.": "All live server mods are present locally; Zatlas will verify their contents before launch.",
+  "Zatlas checks every live server Workshop ID, verifies the downloaded files, and repairs incomplete mods before starting DayZ.": "Zatlas checks every live server Workshop ID, verifies the downloaded files, and repairs incomplete mods before starting DayZ.",
+  "Not subscribed": "Not subscribed"
 }
