@@ -31,9 +31,15 @@
   $effect(() => {
     const id = target.id;
     api.server(id)
-      .then((d) => {
-        detail = d;
-        return d.mods.length ? api.modStates(d.mods.map((m) => m.id)).then((m) => (states = m)) : (states = []);
+      .then(async (d) => {
+        if (!d.server.queryPort) {
+          throw new Error("The server's query port is unknown; Zatlas cannot verify its complete live mod list.");
+        }
+        // Use the same live DZSA mod list as the vanilla launcher, not zatlas.app's cached catalogue.
+        const mods = await api.serverMods(d.server.ip, d.server.queryPort);
+        const liveDetail = { ...d, mods };
+        detail = liveDetail;
+        states = mods.length ? await api.modStates(mods.map((m) => m.id)) : [];
       })
       .catch((e) => (failed = message(e)));
   });
@@ -77,7 +83,7 @@
         <ul class="facts">
           <li>{`${s.players}/${s.maxPlayers} players${s.queue > 0 ? `, queue ${s.queue}` : ""}`}</li>
           {#if detail.mods.length}
-            <li>{detail.mods.length} mods: {todo.length ? `${todo.length} to download or update${todoSize ? ` (${bytes(todoSize)})` : ""}` : "you have them all"}</li>
+            <li>{t("Live server list: {count} client mods", { count: detail.mods.length })}{todo.length ? ` · ${t("{count} missing or outdated", { count: todo.length })}` : ""}</li>
           {:else}
             <li>{t("No mods")}</li>
           {/if}
@@ -98,23 +104,25 @@
           </label>
         {/if}
         {#if detail.mods.length}
+          <p class="note">{t("Zatlas checks every live server Workshop ID, verifies the downloaded files, and repairs incomplete mods before starting DayZ.")}</p>
           <p class="note">{t("While mods download, Zatlas is connected to Steam as DayZ, so Steam shows you as playing DayZ.")}</p>
         {/if}
         {#if otherBusy}<p class="warn">{t("Another join is still running.")}</p>{/if}
         <div class="buttons">
           <Button onclick={() => joining.close()}>{t("Cancel")}</Button>
           <Button primary disabled={!s.queryPort || otherBusy} onclick={() => joining.start(target.id, s.name, password, running, waitForRoom)}>
-            {todo.length ? t("Get {count} mods and {action}", { count: todo.length, action: waitForRoom ? t("wait for a slot") : t("join") }) : waitForRoom ? t("Wait for a slot") : t("Join")}
+            {t("Verify {count} mods and {action}", { count: detail.mods.length, action: waitForRoom ? t("wait for a slot") : t("join") })}
           </Button>
         </div>
       {/if}
     {:else if p.phase === "mods"}
       <p>{p.mods.length ? t("Mods: {ready} of {total} ready", { ready, total: wanted }) : t("Getting the server's details…")}</p>
+      {#if p.message}<p class="note">{p.message}</p>{/if}
       <ul class="progress">
         {#each p.mods.filter((m) => m.state !== "ready" && m.state !== "skipped") as m (m.id)}
           <li>
             <span class="pname">{m.name}</span>
-            <span class="note">{m.state === "downloading" && m.total ? `${bytes(m.done)} / ${bytes(m.total)}` : m.state === "subscribing" ? t("subscribing") : t("waiting for Steam")}</span>
+            <span class="note">{m.state === "downloading" && m.total ? `${bytes(m.done)} / ${bytes(m.total)}` : m.state === "subscribing" ? t("subscribing") : m.state === "verifying" ? t("Checking files") : m.state === "repairing" ? t("Repairing incomplete files") : t("waiting for Steam")}</span>
             <span class="bar"><i style:width="{m.total ? (m.done / m.total) * 100 : 0}%"></i></span>
           </li>
         {/each}
