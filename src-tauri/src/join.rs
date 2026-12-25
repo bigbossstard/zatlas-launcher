@@ -573,6 +573,7 @@ fn verify_mods(
     }
     let canonical_root = root.canonicalize()
         .map_err(|error| format!("Couldn't resolve the DayZ Workshop content directory: {error}"))?;
+    let manifest_sizes = mods::installed_manifest_sizes(dayz_dir);
 
     let mut incomplete = Vec::new();
     for item in mods {
@@ -638,7 +639,7 @@ fn verify_mods(
                                 match scan_content_dir(&canonical_install) {
                                     Err(error) => reason = Some(error),
                                     Ok(stats) => {
-                                        let manifest_size = mods::installed_manifest_size(dayz_dir, item.id);
+                                        let manifest_size = manifest_sizes.get(&item.id).copied();
                                         if stats.files == 0 {
                                             reason = Some("The Workshop folder contains no files.".into());
                                         } else if stats.pbos == 0 {
