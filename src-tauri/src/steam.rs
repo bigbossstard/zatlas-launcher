@@ -15,11 +15,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
+use std::collections::HashMap;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use steamworks::{AppId, Client, ItemState, PublishedFileId};
+use steamworks::{AppId, Client, DownloadItemResult, ItemState, PublishedFileId};
 
 pub const DAYZ: u32 = 221100;
 /// The argument that starts this exe as the Steam helper.
@@ -55,12 +56,32 @@ pub enum Request {
 }
 
 /// A Workshop item's state (Steam's `EItemState` flags) and its download progress in bytes.
-#[derive(Serialize, Deserialize, Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Item {
     pub state: u32,
     pub done: u64,
     pub total: u64,
+    /// true after DownloadItem returned true and until its matching callback arrives
+    pub download_pending: bool,
+    /// Steam's error from the matching DownloadItemResult callback, if any
+    pub download_error: Option<String>,
 }
+
+/// The folder and size reported by Steam after an item is installed and any explicit download callback arrived.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct InstallInfo {
+    pub folder: String,
+    pub size_on_disk: u64,
+    pub timestamp: u32,
+}
+
+#[derive(Clone, Default)]
+struct DownloadState {
+    pending: bool,
+    error: Option<String>,
+}
+
+type DownloadStates = Arc<Mutex<HashMap<u64, DownloadState>>>;
 
 impl Item {
     pub fn state(&self) -> ItemState {
@@ -225,7 +246,25 @@ pub fn serve() {
             return;
         }
     };
-    // Steam delivers results (a subscription's, for one) through callbacks, which have to be run regularly.
+    // DownloadItemResult is required before Steam's installed folder can be accessed.
+    // Keep per-item state because Steam delivers UGC callbacks on the callback-pumping thread.
+    let download_states: DownloadStates = Arc::new(Mutex::new(HashMap::new()));
+    let callback_states = download_states.clone();
+    let _download_callback = client.register_callback(move |result: DownloadItemResult| {
+        if result.app_id.0 != DAYZ {
+            return;
+        }
+        let mut states = callback_states.lock().unwrap();
+        if let Some(state) = states
+            .get_mut(&result.published_file_id.0)
+            .filter(|state| state.pending)
+        {
+            state.pending = false;
+            state.error = result.error.map(|error| error.to_string());
+        }
+    });
+
+    // Steam delivers subscription and download results through callbacks, which must be pumped regularly.
     let callbacks = client.clone();
     thread::spawn(move || {
         loop {
@@ -236,7 +275,7 @@ pub fn serve() {
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let answer = match serde_json::from_str::<Request>(&line) {
-            Ok(req) => handle(&client, req),
+            Ok(req) => handle(&client, &download_states, req),
             Err(e) => Err(e.to_string()),
         };
         reply(match answer {
@@ -263,20 +302,24 @@ fn wait(answer: &Answer) -> Result<(), String> {
     }
 }
 
-fn handle(client: &Client, req: Request) -> Result<Value, String> {
+fn handle(client: &Client, download_states: &DownloadStates, req: Request) -> Result<Value, String> {
     let ugc = client.ugc();
     Ok(match req {
         Request::Friends => serde_json::to_value(crate::friends::list(client)).unwrap(),
         Request::Items { ids } => {
+            let tracked = download_states.lock().unwrap();
             let items: Vec<Item> = ids
                 .iter()
                 .map(|id| {
                     let item = PublishedFileId(*id);
                     let (done, total) = ugc.item_download_info(item).unwrap_or((0, 0));
+                    let download = tracked.get(id);
                     Item {
                         state: ugc.item_state(item).bits(),
                         done,
                         total,
+                        download_pending: download.is_some_and(|state| state.pending),
+                        download_error: download.and_then(|state| state.error.clone()),
                     }
                 })
                 .collect();
@@ -296,9 +339,27 @@ fn handle(client: &Client, req: Request) -> Result<Value, String> {
             wait(&answer)?;
             Value::Null
         }
-        Request::Download { id } => json!(ugc.download_item(PublishedFileId(id), true)),
+        Request::Download { id } => {
+            download_states.lock().unwrap().insert(
+                id,
+                DownloadState { pending: true, error: None },
+            );
+            let started = ugc.download_item(PublishedFileId(id), true);
+            if !started {
+                let mut states = download_states.lock().unwrap();
+                if states.get(&id).is_some_and(|state| state.pending) {
+                    states.remove(&id);
+                }
+            }
+            json!(started)
+        }
         Request::Folder { id } => {
-            json!(ugc.item_install_info(PublishedFileId(id)).map(|i| i.folder))
+            let info = ugc.item_install_info(PublishedFileId(id)).map(|info| InstallInfo {
+                folder: info.folder,
+                size_on_disk: info.size_on_disk,
+                timestamp: info.timestamp,
+            });
+            serde_json::to_value(info).unwrap()
         }
     })
 }

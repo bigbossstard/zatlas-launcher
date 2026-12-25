@@ -31,22 +31,27 @@
   $effect(() => {
     const id = target.id;
     api.server(id)
-      .then((d) => {
-        detail = d;
-        return d.mods.length ? api.modStates(d.mods.map((m) => m.id)).then((m) => (states = m)) : (states = []);
+      .then(async (d) => {
+        if (!d.server.queryPort) {
+          throw new Error("The server's query port is unknown; Zatlas cannot verify its complete live mod list.");
+        }
+        // Use the same live DZSA mod list as the vanilla launcher, not zatlas.app's cached catalogue.
+        const mods = await api.serverMods(d.server.ip, d.server.queryPort);
+        const liveDetail = { ...d, mods };
+        detail = liveDetail;
+        states = mods.length ? await api.modStates(mods.map((m) => m.id)) : [];
       })
       .catch((e) => (failed = message(e)));
   });
 
   const p = $derived(joining.progress?.id === target.id ? joining.progress : null);
-  const todo = $derived(states?.filter((m) => m.onWorkshop && (!m.installed || m.outdated)) ?? []);
-  const absent = $derived(states?.filter((m) => !m.onWorkshop).length ?? 0);
+  // The live server list is authoritative: a missing public metadata response must never hide a required ID.
+  const todo = $derived(states?.filter((m) => !m.subscribed || !m.installed || m.outdated) ?? []);
   const todoSize = $derived(todo.reduce((n, m) => n + m.size, 0));
   const local = $derived(live.now?.dayzVersion ?? null);
   const running = $derived(!!live.now?.dayzStarted);
   const ready = $derived(p ? p.mods.filter((m) => m.state === "ready").length : 0);
-  const wanted = $derived(p ? p.mods.filter((m) => m.state !== "skipped").length : 0);
-  const skipped = $derived(p ? p.mods.filter((m) => m.state === "skipped") : []);
+  const wanted = $derived(p ? p.mods.length : 0);
   const otherBusy = $derived(joining.busy && !p);
   const full = $derived(!!detail && detail.server.players >= detail.server.maxPlayers);
   const waitForRoom = $derived(full && wait);
@@ -77,11 +82,10 @@
         <ul class="facts">
           <li>{`${s.players}/${s.maxPlayers} players${s.queue > 0 ? `, queue ${s.queue}` : ""}`}</li>
           {#if detail.mods.length}
-            <li>{detail.mods.length} mods: {todo.length ? `${todo.length} to download or update${todoSize ? ` (${bytes(todoSize)})` : ""}` : "you have them all"}</li>
+            <li>{t("Live server list: {count} client mods", { count: detail.mods.length })}{todo.length ? ` · ${t("{count} missing or outdated", { count: todo.length })}` : ""}</li>
           {:else}
             <li>{t("No mods")}</li>
           {/if}
-          {#if absent}<li>{`${absent} not on the Workshop (gone, private or server-side): skipped`}</li>{/if}
           {#if !sameVersion(s.version, local)}<li class="warn">The server runs DayZ {s.version}; this PC has {local}. It may not let you in.</li>{/if}
           {#if running}<li class="warn">DayZ is running: Zatlas closes it before joining.</li>{/if}
           {#if !s.queryPort}<li class="danger">zatlas.app doesn't know this server's query port yet, so it can't be joined from here.</li>{/if}
@@ -98,23 +102,25 @@
           </label>
         {/if}
         {#if detail.mods.length}
+          <p class="note">{t("Zatlas checks every live server Workshop ID, verifies the downloaded files, and repairs incomplete mods before starting DayZ.")}</p>
           <p class="note">{t("While mods download, Zatlas is connected to Steam as DayZ, so Steam shows you as playing DayZ.")}</p>
         {/if}
         {#if otherBusy}<p class="warn">{t("Another join is still running.")}</p>{/if}
         <div class="buttons">
           <Button onclick={() => joining.close()}>{t("Cancel")}</Button>
           <Button primary disabled={!s.queryPort || otherBusy} onclick={() => joining.start(target.id, s.name, password, running, waitForRoom)}>
-            {todo.length ? t("Get {count} mods and {action}", { count: todo.length, action: waitForRoom ? t("wait for a slot") : t("join") }) : waitForRoom ? t("Wait for a slot") : t("Join")}
+            {t("Verify {count} mods and {action}", { count: detail.mods.length, action: waitForRoom ? t("wait for a slot") : t("join") })}
           </Button>
         </div>
       {/if}
     {:else if p.phase === "mods"}
       <p>{p.mods.length ? t("Mods: {ready} of {total} ready", { ready, total: wanted }) : t("Getting the server's details…")}</p>
+      {#if p.message}<p class="note">{p.message}</p>{/if}
       <ul class="progress">
-        {#each p.mods.filter((m) => m.state !== "ready" && m.state !== "skipped") as m (m.id)}
+        {#each p.mods.filter((m) => m.state !== "ready") as m (m.id)}
           <li>
             <span class="pname">{m.name}</span>
-            <span class="note">{m.state === "downloading" && m.total ? `${bytes(m.done)} / ${bytes(m.total)}` : m.state === "subscribing" ? t("subscribing") : t("waiting for Steam")}</span>
+            <span class="note">{m.state === "downloading" && m.total ? `${bytes(m.done)} / ${bytes(m.total)}` : m.state === "subscribing" ? t("subscribing") : m.state === "verifying" ? t("Checking files") : m.state === "repairing" ? t("Repairing incomplete files") : t("waiting for Steam")}</span>
             <span class="bar"><i style:width="{m.total ? (m.done / m.total) * 100 : 0}%"></i></span>
           </li>
         {/each}
@@ -134,9 +140,8 @@
       <p>{t("Starting DayZ…")}</p>
     {:else if p.phase === "started"}
       <LaunchView launch={joining.launch?.id === target.id ? joining.launch : null} onagain={() => joining.start(target.id, p.name, password, true)} />
-      {#if skipped.length}<p class="note">{`Skipped, not on the Workshop: ${skipped.map((m) => m.name).join(", ")}. If the server needs one of them, it says so when you join.`}</p>{/if}
     {:else if p.phase === "cancelled"}
-      <p>{p.mods.some((m) => m.state !== "ready" && m.state !== "skipped") ? t("Cancelled. Steam keeps downloading the mods it had started.") : t("Cancelled.")}</p>
+      <p>{p.mods.some((m) => m.state !== "ready") ? t("Cancelled. Steam keeps downloading the mods it had started.") : t("Cancelled.")}</p>
       <div class="buttons"><Button onclick={() => joining.close()}>{t("Close")}</Button></div>
     {:else}
       <p class="danger">{p.message}</p>

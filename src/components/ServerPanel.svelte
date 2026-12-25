@@ -28,6 +28,8 @@
 
   let detail = $state.raw<ServerDetail | null>(null);
   let states = $state.raw<Map<number, ModState> | null>(null);
+  let modListVerified = $state(false);
+  let modListError = $state("");
   let error = $state("");
   let copied = $state(false);
   let invited = $state(false);
@@ -44,11 +46,34 @@
   $effect(() => {
     let current = true;
     error = "";
+    modListVerified = false;
+    modListError = "";
     api.server(id, hours)
-      .then((d) => {
+      .then(async (d) => {
         if (!current) return;
         detail = d;
-        if (d.mods.length && !states) api.modStates(d.mods.map((m) => m.id)).then((m) => (states = new Map(m.map((x) => [x.id, { ...x, subscribed: x.subscribed && !workshopOverrides.isUnsubscribed(x.id) }])))).catch(() => {});
+        if (!d.server.queryPort) {
+          modListError = "The server's query port is unknown; its live mod list cannot be verified.";
+          states = null;
+          return;
+        }
+        try {
+          const mods = await api.serverMods(d.server.ip, d.server.queryPort);
+          if (!current) return;
+          detail = { ...d, mods };
+          modListVerified = true;
+          if (mods.length) {
+            const local = await api.modStates(mods.map((m) => m.id));
+            if (!current) return;
+            states = new Map(local.map((x) => [x.id, { ...x, subscribed: x.subscribed && !workshopOverrides.isUnsubscribed(x.id) }]));
+          } else {
+            states = new Map();
+          }
+        } catch (e) {
+          if (!current) return;
+          modListError = message(e);
+          states = null;
+        }
       })
       .catch((e) => { if (current) error = message(e); });
     return () => { current = false; };
@@ -82,7 +107,8 @@
   $effect(() => { if (s) pings.measure([s]); });
   const fav = $derived(favourites.has(id));
   const local = $derived(live.now?.dayzVersion ?? null);
-  const todo = $derived(detail && states ? detail.mods.filter((m) => { const st = states!.get(m.id); return st?.onWorkshop !== false && (!st?.installed || st.outdated); }) : []);
+  // The live server list is authoritative; unavailable public metadata must not hide a required mod.
+  const todo = $derived(detail && states ? detail.mods.filter((m) => { const st = states!.get(m.id); return !st?.subscribed || !st?.installed || st.outdated; }) : []);
   const todoSize = $derived(todo.reduce((n, m) => n + (states?.get(m.id)?.size ?? 0), 0));
   const address = $derived(s ? `${s.ip}:${s.gamePort}` : id);
 
@@ -315,33 +341,33 @@
     {#if short}<p class="note">Too little history yet: the count is followed from when Zatlas first saw the server.</p>
     {:else if firstSeen && firstSeen > from + 3_600_000}<p class="note">{`Followed since ${new Date(firstSeen).toLocaleDateString(undefined, { day: "numeric", month: "short" })}, when Zatlas first saw the server.`}</p>{/if}
 
-    {#if s.modded}
-      <h3 class="plate">{detail ? `Mods (${detail.mods.length})` : "Mods"}</h3>
+    {#if s.modded || (detail?.mods.length ?? 0) > 0}
+      <h3 class="plate">{detail && modListVerified ? `Mods (${detail.mods.length})` : t("Mods")}</h3>
       {#if !detail}
         <p class="note">{t("Loading the mod list…")}</p>
+      {:else if !modListVerified}
+        <p class="warn">{t("The live server mod list could not be verified. The catalogue list may be incomplete; joining will be blocked until DZSA responds.")} {modListError}</p>
       {:else if !detail.mods.length}
-        <p class="note">The server doesn't list its mods.</p>
+        <p class="note">{t("The server doesn't list its mods.")}</p>
       {:else}
         <p class="note">
           {#if !states}{t("Checking which you have…")}
-          {:else if !todo.length}{t("You have all of them, up to date.")}
-          {:else}{`${todo.length} to download${todoSize ? ` (${bytes(todoSize)})` : ""}; Join gets them through Steam.`}{/if}
+          {:else if !todo.length}{t("You have all listed mods on disk; Zatlas will verify their contents before launch.")}
+          {:else}{`${todo.length} to download${todoSize ? ` (${bytes(todoSize)})` : ""}; Join checks every live server mod through Steam.`}{/if}
         </p>
         <ul class="mods">
           {#each detail.mods as m (m.id)}
             {@const st = states?.get(m.id)}
             <li>
               <button type="button" class="link" onclick={() => openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`)}>{m.name}</button>
-              {#if st && !st.onWorkshop}
-                <span class="tag" title={t("Gone or private on the Workshop, often a server-side mod. A join skips it.")}>{t("Not on Workshop")}</span>
-              {:else if st && !st.subscribed && st.installed}
-                <span class="tag old">{t("Unsubscribed · files still on disk")}</span>
-              {:else if st && !st.subscribed && !st.installed}
-                <span class="tag">{workshopOverrides.isUnsubscribed(m.id) ? t("Removed · folder absent") : t("Not subscribed · folder absent")}</span>
+              {#if st && !st.subscribed}
+                <span class="tag old">{t("Not subscribed")}</span>
+              {:else if st && !st.installed}
+                <span class="tag old">{t("Not downloaded")}</span>
+              {:else if st && st.outdated}
+                <span class="tag old">{t("Update")}</span>
               {:else if st}
-                <span class="tag" class:have={st.installed && !st.outdated} class:old={st.outdated}>
-                  {st.installed ? (st.outdated ? t("Update") : t("Have")) : st.size ? bytes(st.size) : t("Get")}
-                </span>
+                <span class="tag have">{t("Have")}</span>
               {/if}
             </li>
           {/each}

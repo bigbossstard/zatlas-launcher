@@ -41,10 +41,13 @@ export interface ServerItem {
 
 export interface ServerList { total: number; servers: ServerItem[] }
 
+export interface ModRef { id: number; name: string }
+
 export interface ServerDetail {
   /** `description`: what the server's owner wrote about it; null until zatlas.app has read it */
   server: ServerItem & { description: string | null };
-  mods: { id: number; name: string }[];
+  /** Live DZSA list is fetched separately before join; this list comes from zatlas.app's catalog. */
+  mods: ModRef[];
   history: { t: number; players: number }[];
 }
 
@@ -69,7 +72,7 @@ export interface JoinProgress {
   /** "waiting": for a free slot on a full server */
   phase: "mods" | "waiting" | "starting" | "started" | "failed" | "cancelled";
   message: string | null;
-  mods: { id: number; name: string; state: "ready" | "subscribing" | "waiting" | "downloading" | "skipped"; done: number; total: number }[];
+  mods: { id: number; name: string; state: "ready" | "subscribing" | "waiting" | "downloading" | "verifying" | "repairing"; done: number; total: number }[];
   /** while waiting: the server's players and slots, or null when it didn't answer */
   slots: Slots | null;
 }
@@ -182,6 +185,8 @@ export const api = {
   facets: () => invoke<Facets>("facets"),
   server: (id: string, hours = 24) => invoke<ServerDetail>("server", { id, hours }),
   modStates: (ids: number[]) => invoke<ModState[]>("mod_states", { ids }),
+  /** Live client-side mod list from DZSA's server query API; never silently falls back to the catalog. */
+  serverMods: (ip: string, queryPort: number) => invoke<ModRef[]>("server_mods", { ip, queryPort }),
   ping: (servers: { id: string; ip: string; queryPort: number }[]) => invoke<Ping[]>("ping", { servers }),
   /** the server's players and slots right now, asked of the server; null when it didn't answer */
   slots: (ip: string, queryPort: number) => invoke<Slots | null>("slots", { ip, queryPort }),
