@@ -67,7 +67,7 @@
             if (!current) return;
             states = new Map(local.map((x) => [x.id, { ...x, subscribed: x.subscribed && !workshopOverrides.isUnsubscribed(x.id) }]));
           } else {
-            states = [];
+            states = new Map();
           }
         } catch (e) {
           if (!current) return;
