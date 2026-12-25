@@ -28,6 +28,8 @@
 
   let detail = $state.raw<ServerDetail | null>(null);
   let states = $state.raw<Map<number, ModState> | null>(null);
+  let modListVerified = $state(false);
+  let modListError = $state("");
   let error = $state("");
   let copied = $state(false);
   let invited = $state(false);
@@ -44,11 +46,34 @@
   $effect(() => {
     let current = true;
     error = "";
+    modListVerified = false;
+    modListError = "";
     api.server(id, hours)
-      .then((d) => {
+      .then(async (d) => {
         if (!current) return;
         detail = d;
-        if (d.mods.length && !states) api.modStates(d.mods.map((m) => m.id)).then((m) => (states = new Map(m.map((x) => [x.id, { ...x, subscribed: x.subscribed && !workshopOverrides.isUnsubscribed(x.id) }])))).catch(() => {});
+        if (!d.server.queryPort) {
+          modListError = "The server's query port is unknown; its live mod list cannot be verified.";
+          states = null;
+          return;
+        }
+        try {
+          const mods = await api.serverMods(d.server.ip, d.server.queryPort);
+          if (!current) return;
+          detail = { ...d, mods };
+          modListVerified = true;
+          if (mods.length) {
+            const local = await api.modStates(mods.map((m) => m.id));
+            if (!current) return;
+            states = new Map(local.map((x) => [x.id, { ...x, subscribed: x.subscribed && !workshopOverrides.isUnsubscribed(x.id) }]));
+          } else {
+            states = [];
+          }
+        } catch (e) {
+          if (!current) return;
+          modListError = message(e);
+          states = null;
+        }
       })
       .catch((e) => { if (current) error = message(e); });
     return () => { current = false; };
@@ -322,11 +347,15 @@
       {:else if !detail.mods.length}
         <p class="note">The server doesn't list its mods.</p>
       {:else}
-        <p class="note">
-          {#if !states}{t("Checking which you have…")}
-          {:else if !todo.length}{t("You have all of them, up to date.")}
-          {:else}{`${todo.length} to download${todoSize ? ` (${bytes(todoSize)})` : ""}; Join gets them through Steam.`}{/if}
-        </p>
+        {#if !modListVerified}
+          <p class="warn">{t("The live server mod list could not be verified. The catalogue list may be incomplete; joining will be blocked until DZSA responds.")} {modListError}</p>
+        {:else}
+          <p class="note">
+            {#if !states}{t("Checking which you have…")}
+            {:else if !todo.length}{t("You have all listed mods on disk; Zatlas will verify their contents before launch.")}
+            {:else}{`${todo.length} to download${todoSize ? ` (${bytes(todoSize)})` : ""}; Join checks every live server mod through Steam.`}{/if}
+          </p>
+        {/if}
         <ul class="mods">
           {#each detail.mods as m (m.id)}
             {@const st = states?.get(m.id)}
