@@ -120,7 +120,19 @@
         {#each p.mods.filter((m) => m.state !== "ready") as m (m.id)}
           <li>
             <span class="pname">{m.name}</span>
-            <span class="note">{m.state === "downloading" && m.total ? `${bytes(m.done)} / ${bytes(m.total)}` : m.state === "subscribing" ? t("subscribing") : m.state === "verifying" ? t("Checking files") : m.state === "repairing" ? t("Repairing incomplete files") : t("waiting for Steam")}</span>
+            <span class="note">
+              {#if m.total > 0}
+                {bytes(m.done)} / {bytes(m.total)}{m.state === "verifying" ? ` · ${t("Checking files")}` : m.state === "repairing" ? ` · ${t("Repairing incomplete files")}` : ""}
+              {:else if m.state === "subscribing"}
+                {t("subscribing")}
+              {:else if m.state === "verifying"}
+                {t("Checking files")}
+              {:else if m.state === "repairing"}
+                {t("Repairing incomplete files")}
+              {:else}
+                {t("waiting for Steam")}
+              {/if}
+            </span>
             <span class="bar"><i style:width="{m.total ? (m.done / m.total) * 100 : 0}%"></i></span>
           </li>
         {/each}
