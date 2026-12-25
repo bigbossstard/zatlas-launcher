@@ -62,7 +62,7 @@ fn copy_steam_api() {
 }
 
 fn is_x64_pe(bytes: &[u8]) -> bool {
-    if bytes.get(0..2) != Some(b"MZ") {
+    if bytes.get(0..2) != Some(&b"MZ"[..]) {
         return false;
     }
 
