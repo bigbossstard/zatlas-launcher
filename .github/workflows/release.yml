@@ -1,7 +1,4 @@
-# Builds the Windows installer and publishes it as a GitHub release.
-#
-# Run it from the Actions tab: Release → Run workflow. The version comes from src-tauri/Cargo.toml, and each version can
-# be released once, so raise it there first.
+# Builds, smoke-tests, then publishes the Windows installer.
 name: Release
 
 on:
@@ -11,26 +8,44 @@ on:
         description: Save it as a draft, to check before publishing
         type: boolean
         default: false
+  workflow_run:
+    workflows:
+      - Windows build
+    types:
+      - completed
+    branches:
+      - main
 
 permissions:
   contents: write
 
 jobs:
   windows:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Read the version
+      - name: Read and validate the version
         id: version
         shell: bash
         run: |
+          set -euo pipefail
           version=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d '"' -f2)
+          release_needed=true
           if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
-            echo "::error::v$version is already released. Raise the version in src-tauri/Cargo.toml first."
-            exit 1
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+              echo "v$version already exists; this main commit does not introduce a new release."
+              release_needed=false
+            else
+              echo "::error::v$version is already released. Raise the version in src-tauri/Cargo.toml first."
+              exit 1
+            fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release_needed=$release_needed" >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@v4
         with:
@@ -47,13 +62,21 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - run: pnpm install --frozen-lockfile
+      - name: Install frontend dependencies
+        if: steps.version.outputs.release_needed == 'true'
+        run: pnpm install --frozen-lockfile
 
-      - name: Test
+      - name: Check Svelte and TypeScript
+        if: steps.version.outputs.release_needed == 'true'
+        run: pnpm run check
+
+      - name: Test Rust backend
+        if: steps.version.outputs.release_needed == 'true'
         working-directory: src-tauri
-        run: cargo test
+        run: cargo test --locked
 
-      - name: Build and release
+      - name: Build draft release
+        if: steps.version.outputs.release_needed == 'true'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -61,8 +84,62 @@ jobs:
           tauriScript: pnpm tauri
           tagName: v${{ steps.version.outputs.version }}
           releaseName: Zatlas ${{ steps.version.outputs.version }}
-          releaseDraft: ${{ inputs.draft }}
+          releaseDraft: true
           releaseBody: |
-            The Windows installer is `Zatlas_${{ steps.version.outputs.version }}_x64-setup.exe` below. Zatlas needs Steam and DayZ installed.
+            The Windows installer is Zatlas_${{ steps.version.outputs.version }}_x64-setup.exe below.
 
-            The installer isn't code-signed yet, so Windows SmartScreen may warn about it: choose **More info**, then **Run anyway**.
+            This installer is smoke-tested on Windows: steam_api64.dll is verified beside zatlas.exe after a silent installation.
+
+            Zatlas needs Steam and DayZ installed. The installer is not code-signed yet, so Windows SmartScreen may warn: choose More info, then Run anyway.
+
+      - name: Smoke-test installed NSIS package
+        if: steps.version.outputs.release_needed == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installers = @(Get-ChildItem 'src-tauri/target/release/bundle/nsis' -Filter '*.exe' -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected exactly one NSIS installer; found $($installers.Count)."
+          }
+
+          $installDir = Join-Path $env:RUNNER_TEMP 'Zatlas-release-smoke'
+          if (Test-Path $installDir) {
+            Remove-Item $installDir -Recurse -Force
+          }
+
+          $arguments = "/S /D=$installDir"
+          $process = Start-Process -FilePath $installers[0].FullName -ArgumentList $arguments -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "NSIS silent install failed with exit code $($process.ExitCode)."
+          }
+
+          $app = Join-Path $installDir 'zatlas.exe'
+          $steamApi = Join-Path $installDir 'steam_api64.dll'
+          if (!(Test-Path $app -PathType Leaf) -or !(Test-Path $steamApi -PathType Leaf)) {
+            Get-ChildItem $installDir -Recurse -Force | Format-Table FullName
+            throw "Smoke install failed: zatlas.exe and steam_api64.dll must be side by side."
+          }
+
+          $dllFile = Get-Item $steamApi
+          if ($dllFile.Length -lt 100KB) {
+            throw "steam_api64.dll is unexpectedly small ($($dllFile.Length) bytes)."
+          }
+          Write-Host "Verified $app"
+          Write-Host "Verified $steamApi ($($dllFile.Length) bytes)"
+          Get-FileHash $steamApi -Algorithm SHA256
+
+      - name: Publish verified release
+        if: steps.version.outputs.release_needed == 'true' && (github.event_name == 'workflow_run' || inputs.draft == false)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: gh release edit "v${{ steps.version.outputs.version }}" --draft=false
+
+      - name: Verify published release asset
+        if: steps.version.outputs.release_needed == 'true' && (github.event_name == 'workflow_run' || inputs.draft == false)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          gh release view "v${{ steps.version.outputs.version }}" --json name,tagName,isDraft,assets \
+            --jq '{name, tagName, isDraft, assets: [.assets[] | {name, size, url}]}'
