@@ -52,7 +52,6 @@
   const running = $derived(!!live.now?.dayzStarted);
   const ready = $derived(p ? p.mods.filter((m) => m.state === "ready").length : 0);
   const wanted = $derived(p ? p.mods.filter((m) => m.state !== "skipped").length : 0);
-  const skipped = $derived(p ? p.mods.filter((m) => m.state === "skipped") : []);
   const otherBusy = $derived(joining.busy && !p);
   const full = $derived(!!detail && detail.server.players >= detail.server.maxPlayers);
   const waitForRoom = $derived(full && wait);
@@ -141,7 +140,6 @@
       <p>{t("Starting DayZ…")}</p>
     {:else if p.phase === "started"}
       <LaunchView launch={joining.launch?.id === target.id ? joining.launch : null} onagain={() => joining.start(target.id, p.name, password, true)} />
-      {#if skipped.length}<p class="note">{`Skipped, not on the Workshop: ${skipped.map((m) => m.name).join(", ")}. If the server needs one of them, it says so when you join.`}</p>{/if}
     {:else if p.phase === "cancelled"}
       <p>{p.mods.some((m) => m.state !== "ready" && m.state !== "skipped") ? t("Cancelled. Steam keeps downloading the mods it had started.") : t("Cancelled.")}</p>
       <div class="buttons"><Button onclick={() => joining.close()}>{t("Close")}</Button></div>
