@@ -592,7 +592,6 @@ fn verify_mods(
             )));
         }
         let state = &states[0];
-        let flags = state.state();
         let mut reason = if !is_ready(state) {
             Some("Steam does not report this item as subscribed, installed and current.".to_string())
         } else {
@@ -605,34 +604,34 @@ fn verify_mods(
                 None => reason = Some("Steam has no installed-content record for this item.".into()),
                 Some(info) => {
                     let installed_path = PathBuf::from(&info.folder);
-                    let metadata = match fs::symlink_metadata(&installed_path) {
-                        Ok(metadata) => metadata,
+                    match fs::symlink_metadata(&installed_path) {
                         Err(error) => {
                             reason = Some(format!("Steam's install folder is missing or unreadable: {error}"));
-                            fs::Metadata::from(std::fs::File::open("NUL").map_err(|e| e.to_string())?.metadata().map_err(|e| e.to_string())?)
                         }
-                    };
-
-                    if reason.is_none() {
-                        if is_reparse_point(&metadata) || !metadata.is_dir() {
+                        Ok(metadata) if is_reparse_point(&metadata) || !metadata.is_dir() => {
                             reason = Some("Steam's install path is not a normal directory.".into());
-                        } else {
+                        }
+                        Ok(_) => {
                             let canonical_install = installed_path.canonicalize()
                                 .map_err(|error| format!("Couldn't resolve Steam's installed folder: {error}"))?;
                             let expected_dir = canonical_root.join(item.id.to_string());
                             let canonical_expected = match expected_dir.canonicalize() {
-                                Ok(path) => path,
+                                Ok(path) => Some(path),
                                 Err(error) => {
                                     reason = Some(format!("The expected Workshop folder is missing: {error}"));
-                                    canonical_root.join(item.id.to_string())
+                                    None
                                 }
                             };
-                            if reason.is_none() && !same_path(&canonical_install, &canonical_expected) {
-                                reason = Some(format!(
-                                    "Steam points to {}, not the expected DayZ Workshop folder {}.",
-                                    canonical_install.display(),
-                                    canonical_expected.display()
-                                ));
+                            if reason.is_none() {
+                                if let Some(expected) = canonical_expected {
+                                    if !same_path(&canonical_install, &expected) {
+                                        reason = Some(format!(
+                                            "Steam points to {}, not the expected DayZ Workshop folder {}.",
+                                            canonical_install.display(),
+                                            expected.display()
+                                        ));
+                                    }
+                                }
                             }
 
                             if reason.is_none() {
@@ -676,7 +675,6 @@ fn verify_mods(
             progress.done = progress.total;
         }
         emit(app, p);
-        let _ = flags;
     }
     Ok(incomplete)
 }
