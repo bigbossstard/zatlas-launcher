@@ -68,8 +68,7 @@ pub struct Progress {
 pub struct ModProgress {
     pub id: u64,
     pub name: String,
-    /// "ready", "subscribing", "waiting", "downloading", or "skipped" (not on the Workshop: removed, private, or meant
-    /// only for the server)
+    /// "ready", "subscribing", "waiting", "downloading", "verifying", or "repairing".
     pub state: &'static str,
     /// bytes downloaded, and in all
     pub done: u64,
