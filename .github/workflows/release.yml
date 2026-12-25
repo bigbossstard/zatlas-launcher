@@ -62,20 +62,20 @@ jobs:
         with:
           workspaces: src-tauri
 
-if: steps.version.outputs.release_needed == 'true'
+        if: steps.version.outputs.release_needed == 'true'
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-if: steps.version.outputs.release_needed == 'true'
+        if: steps.version.outputs.release_needed == 'true'
       - name: Check Svelte and TypeScript
         run: pnpm run check
 
-if: steps.version.outputs.release_needed == 'true'
+        if: steps.version.outputs.release_needed == 'true'
       - name: Test Rust backend
         working-directory: src-tauri
         run: cargo test --locked
 
-if: steps.version.outputs.release_needed == 'true'
+        if: steps.version.outputs.release_needed == 'true'
       - name: Build draft release
         uses: tauri-apps/tauri-action@v0
         env:
@@ -92,7 +92,7 @@ if: steps.version.outputs.release_needed == 'true'
 
             Zatlas needs Steam and DayZ installed. The installer is not code-signed yet, so Windows SmartScreen may warn: choose More info, then Run anyway.
 
-if: steps.version.outputs.release_needed == 'true'
+        if: steps.version.outputs.release_needed == 'true'
       - name: Smoke-test installed NSIS package
         shell: pwsh
         run: |
@@ -136,7 +136,7 @@ if: steps.version.outputs.release_needed == 'true'
         run: gh release edit "v${{ steps.version.outputs.version }}" --draft=false
 
       - name: Verify published release asset
-        if: github.event_name == 'push' || inputs.draft == false
+        if: steps.version.outputs.release_needed == 'true' && (github.event_name == 'workflow_run' || inputs.draft == false)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
