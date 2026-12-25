@@ -44,6 +44,7 @@ jobs:
         run: pnpm run check
 
       - name: Test Rust backend
+        if: github.event_name == 'pull_request'
         working-directory: src-tauri
         run: cargo test --locked
 
