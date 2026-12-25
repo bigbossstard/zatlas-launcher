@@ -104,6 +104,12 @@ async fn mod_states(ids: Vec<u64>) -> Result<Vec<mods::ModState>, String> {
     blocking(move || Ok(mods::states(&ids))).await
 }
 
+/// Returns the live client-side Workshop list reported by the DayZ server through DZSA's query API.
+#[tauri::command]
+async fn server_mods(ip: String, query_port: u16) -> Result<Vec<api::ModRef>, String> {
+    blocking(move || api::dayzsa_mods(&ip, query_port)).await
+}
+
 /// Each server's ping from this PC.
 #[tauri::command]
 async fn ping(servers: Vec<ping::Target>) -> Result<Vec<ping::Ping>, String> {
@@ -314,6 +320,7 @@ fn main() {
             facets,
             server,
             mod_states,
+            server_mods,
             ping,
             slots,
             join,
