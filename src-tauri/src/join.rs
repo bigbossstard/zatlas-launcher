@@ -563,13 +563,25 @@ fn verify_mods(
     p: &mut Progress,
 ) -> Result<Vec<(u64, String)>, Stop> {
     let root = workshop_content_root(dayz_dir)?;
-    let root_meta = fs::symlink_metadata(&root)
-        .map_err(|error| format!("Couldn't inspect the DayZ Workshop directory {}: {error}", root.display()))?;
-    if is_reparse_point(&root_meta) || !root_meta.is_dir() {
-        return Err(Stop::Failed(format!(
-            "The DayZ Workshop content path is not a normal directory: {}",
-            root.display()
-        )));
+    match fs::symlink_metadata(&root) {
+        Ok(metadata) if is_reparse_point(&metadata) || !metadata.is_dir() => {
+            return Err(Stop::Failed(format!(
+                "The DayZ Workshop content path is not a normal directory: {}",
+                root.display()
+            )));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir_all(&root).map_err(|create_error| {
+                format!("Couldn't create the missing DayZ Workshop content directory {}: {create_error}", root.display())
+            })?;
+        }
+        Err(error) => {
+            return Err(Stop::Failed(format!(
+                "Couldn't inspect the DayZ Workshop directory {}: {error}",
+                root.display()
+            )));
+        }
     }
     let canonical_root = root.canonicalize()
         .map_err(|error| format!("Couldn't resolve the DayZ Workshop content directory: {error}"))?;
