@@ -45,8 +45,8 @@
   });
 
   const p = $derived(joining.progress?.id === target.id ? joining.progress : null);
-  const todo = $derived(states?.filter((m) => m.onWorkshop && (!m.installed || m.outdated)) ?? []);
-  const absent = $derived(states?.filter((m) => !m.onWorkshop).length ?? 0);
+  // The live server list is authoritative: a missing public metadata response must never hide a required ID.
+  const todo = $derived(states?.filter((m) => !m.subscribed || !m.installed || m.outdated) ?? []);
   const todoSize = $derived(todo.reduce((n, m) => n + m.size, 0));
   const local = $derived(live.now?.dayzVersion ?? null);
   const running = $derived(!!live.now?.dayzStarted);
@@ -87,7 +87,6 @@
           {:else}
             <li>{t("No mods")}</li>
           {/if}
-          {#if absent}<li>{`${absent} not on the Workshop (gone, private or server-side): skipped`}</li>{/if}
           {#if !sameVersion(s.version, local)}<li class="warn">The server runs DayZ {s.version}; this PC has {local}. It may not let you in.</li>{/if}
           {#if running}<li class="warn">DayZ is running: Zatlas closes it before joining.</li>{/if}
           {#if !s.queryPort}<li class="danger">zatlas.app doesn't know this server's query port yet, so it can't be joined from here.</li>{/if}
