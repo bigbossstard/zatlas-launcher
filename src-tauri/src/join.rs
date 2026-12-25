@@ -183,10 +183,10 @@ fn run(
         .ok_or("zatlas.app doesn't know this server's query port yet.")?;
     let dayz_dir = dayz::dayz_dir().ok_or("DayZ isn't installed (Steam's library has no DayZ_x64.exe).")?;
 
-    // DZSA's live list is the source of truth used by the vanilla launcher.
-    // zatlas.app's catalogue is useful for names, but it can be stale or incomplete.
+    // DZSA's live query API provides the current client Workshop IDs. zatlas.app's
+    // catalogue is useful for display names, but it can be stale or incomplete.
     let mut live_mods = api::dayzsa_mods(&server.ip, query_port)?;
-    if live_mods.is_empty() && !detail.mods.is_empty() {
+    if live_mods.is_empty() && (server.modded || !detail.mods.is_empty()) {
         return Err(Stop::Failed(format!(
             "DZSA returned an empty live mod list, but Zatlas' catalogue lists {} mods. The sources disagree, so DayZ was not started.",
             detail.mods.len()
@@ -518,7 +518,7 @@ fn scan_content_dir(path: &Path) -> Result<ContentStats, String> {
                 stats.bytes = stats.bytes.checked_add(metadata.len())
                     .ok_or("Workshop content size overflowed.")?;
                 stats.files = stats.files.saturating_add(1);
-                if entry_path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("pbo")) {
+                if entry_path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| extension.eq_ignore_ascii_case("pbo")) {
                     stats.pbos = stats.pbos.saturating_add(1);
                     if metadata.len() == 0 {
                         stats.empty_pbos = stats.empty_pbos.saturating_add(1);
@@ -857,7 +857,7 @@ mod tests {
     fn detects_empty_pbo_files() {
         let root = test_dir("empty-pbo");
         fs::create_dir_all(&root).unwrap();
-        fs::write(root.join("broken.pbo"), []).unwrap();
+        fs::write(root.join("broken.pbo"), b"").unwrap();
 
         let stats = scan_content_dir(&root).unwrap();
         assert_eq!(stats.pbos, 1);
