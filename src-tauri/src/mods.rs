@@ -108,13 +108,13 @@ fn local(dayz: &Path) -> HashMap<u64, LocalMod> {
     out
 }
 
-/// The size recorded by Steam's appworkshop manifest for one installed item.
-/// A join compares it with both Steam's UGC install info and the files actually present.
-pub fn installed_manifest_size(dayz: &Path, id: u64) -> Option<u64> {
+/// Sizes recorded by Steam's appworkshop manifest for installed items.
+/// A join compares them with Steam's UGC install info and the files actually present.
+pub fn installed_manifest_sizes(dayz: &Path) -> HashMap<u64, u64> {
     local(dayz)
-        .get(&id)
-        .map(|item| item.size)
-        .filter(|size| *size > 0)
+        .into_iter()
+        .filter_map(|(id, item)| (item.size > 0).then_some((id, item.size)))
+        .collect()
 }
 
 /// One of the server's Workshop mods that can be removed or must be kept during a server cleanup.
