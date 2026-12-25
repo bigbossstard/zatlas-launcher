@@ -109,12 +109,37 @@ fn local(dayz: &Path) -> HashMap<u64, LocalMod> {
 }
 
 /// Sizes recorded by Steam's appworkshop manifest for installed items.
-/// A join compares them with Steam's UGC install info and the files actually present.
-pub fn installed_manifest_sizes(dayz: &Path) -> HashMap<u64, u64> {
-    local(dayz)
-        .into_iter()
-        .filter_map(|(id, item)| (item.size > 0).then_some((id, item.size)))
-        .collect()
+/// Missing or malformed manifest data is an error, not evidence that every mod is corrupt.
+pub fn installed_manifest_sizes(dayz: &Path) -> Result<HashMap<u64, u64>, String> {
+    let workshop_dir = dayz
+        .parent()
+        .and_then(Path::parent)
+        .map(|steamapps| steamapps.join("workshop"))
+        .ok_or("Couldn't resolve the Steam Workshop directory.")?;
+    let manifest = workshop_dir.join("appworkshop_221100.acf");
+    let text = fs::read_to_string(&manifest)
+        .map_err(|error| format!("Couldn't read Steam's Workshop manifest {}: {error}", manifest.display()))?;
+    let acf = vdf::parse(&text);
+    let workshop = acf
+        .get("AppWorkshop")
+        .ok_or("Steam's Workshop manifest has no AppWorkshop section; no mods were changed.")?;
+    let mut sizes = HashMap::new();
+    for (id, item) in workshop
+        .get("WorkshopItemsInstalled")
+        .map(|section| section.entries())
+        .unwrap_or_default()
+    {
+        let Ok(id) = id.parse::<u64>() else { continue };
+        let size = item
+            .get("size")
+            .and_then(|value| value.as_str())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(0);
+        if size > 0 {
+            sizes.insert(id, size);
+        }
+    }
+    Ok(sizes)
 }
 
 /// One of the server's Workshop mods that can be removed or must be kept during a server cleanup.
