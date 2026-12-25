@@ -1,4 +1,4 @@
-use std::{env, fs, path::PathBuf};
+use std::{env, fs, path::{Path, PathBuf}};
 
 fn main() {
     // Steamworks-rs dynamically loads this library at runtime. A Windows build must never
@@ -12,18 +12,21 @@ fn main() {
 
 fn copy_steam_api() {
     println!("cargo:rerun-if-env-changed=DEP_STEAM_API_LIB_DIR");
+    println!("cargo:rerun-if-env-changed=CARGO_HOME");
+    println!("cargo:rerun-if-env-changed=USERPROFILE");
 
-    // steamworks-sys declares the steam_api links key and exports its output directory
-    // through cargo:lib_dir. Cargo exposes it as DEP_STEAM_API_LIB_DIR to direct dependents.
-    let library_dir = env::var_os("DEP_STEAM_API_LIB_DIR")
-        .map(PathBuf::from)
-        .expect(
-            "steamworks-sys did not export DEP_STEAM_API_LIB_DIR; refusing to build Zatlas without Steamworks runtime files",
-        );
-    let source = library_dir.join("steam_api64.dll");
+    // Newer steamworks-sys releases export DEP_STEAM_API_LIB_DIR. Version 0.13.0,
+    // currently pinned by Zatlas, does not, but its build script copies the same DLL
+    // into its OUT_DIR. Prefer that build output, then the exact crate source as fallback.
+    let source = find_steam_api().unwrap_or_else(|| {
+        panic!(
+            "Required steam_api64.dll was not found in the steamworks-sys build output or crate source. \
+             Refusing to produce an installer without the Steamworks runtime dependency."
+        )
+    });
     let source_bytes = fs::read(&source).unwrap_or_else(|error| {
         panic!(
-            "Required Steamworks runtime DLL is missing at {}: {error}",
+            "Required Steamworks runtime DLL cannot be read at {}: {error}",
             source.display()
         )
     });
@@ -58,7 +61,67 @@ fn copy_steam_api() {
     );
 
     println!("cargo:rerun-if-changed={}", source.display());
-    println!("cargo:warning=Verified Steamworks x64 runtime DLL staged at {}", destination.display());
+    println!(
+        "cargo:warning=Verified Steamworks x64 runtime DLL from {} and staged it at {}",
+        source.display(),
+        destination.display()
+    );
+}
+
+fn find_steam_api() -> Option<PathBuf> {
+    if let Some(library_dir) = env::var_os("DEP_STEAM_API_LIB_DIR").map(PathBuf::from) {
+        let candidate = library_dir.join("steam_api64.dll");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+
+    from_dependency_build_output().or_else(from_crate_source)
+}
+
+/// Cargo's build directory contains sibling outputs for every build-script dependency.
+/// The crate directory name may use either a hyphen or underscore, depending on Cargo.
+fn from_dependency_build_output() -> Option<PathBuf> {
+    let out = PathBuf::from(env::var_os("OUT_DIR")?);
+    let build_root = out.ancestors().nth(2)?;
+    for entry in fs::read_dir(build_root).ok()?.flatten() {
+        let name = entry.file_name().to_string_lossy().replace('_', "-");
+        if !name.starts_with("steamworks-sys-") {
+            continue;
+        }
+        let candidate = entry.path().join("out").join("steam_api64.dll");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Fallback to the redistributable bundled in the exact steamworks-sys crate source.
+fn from_crate_source() -> Option<PathBuf> {
+    let cargo_home = env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("USERPROFILE").map(|home| Path::new(&home).join(".cargo")))
+        .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".cargo")))?;
+    let registries = fs::read_dir(cargo_home.join("registry").join("src")).ok()?;
+    for registry in registries.flatten() {
+        for krate in fs::read_dir(registry.path()).ok()?.flatten() {
+            if !krate.file_name().to_string_lossy().starts_with("steamworks-sys-0.13.") {
+                continue;
+            }
+            let candidate = krate
+                .path()
+                .join("lib")
+                .join("steam")
+                .join("redistributable_bin")
+                .join("win64")
+                .join("steam_api64.dll");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
 fn is_x64_pe(bytes: &[u8]) -> bool {
