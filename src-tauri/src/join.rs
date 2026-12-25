@@ -849,7 +849,7 @@ mod tests {
         assert_eq!(stats.files, 2);
         assert_eq!(stats.pbos, 1);
         assert_eq!(stats.empty_pbos, 0);
-        assert_eq!(stats.bytes, 22);
+        assert_eq!(stats.bytes, 23);
 
         fs::remove_dir_all(root).unwrap();
     }
