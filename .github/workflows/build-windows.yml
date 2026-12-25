@@ -43,6 +43,11 @@ jobs:
       - name: Check Svelte and TypeScript
         run: pnpm run check
 
+      - name: Check Rust formatting
+        if: github.event_name == 'pull_request'
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
       - name: Test Rust backend
         if: github.event_name == 'pull_request'
         working-directory: src-tauri
