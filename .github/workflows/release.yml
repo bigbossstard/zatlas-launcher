@@ -8,18 +8,25 @@ on:
         description: Save it as a draft, to check before publishing
         type: boolean
         default: false
-  push:
-    tags:
-      - "v*"
+  workflow_run:
+    workflows:
+      - Windows build
+    types:
+      - completed
+    branches:
+      - main
 
 permissions:
   contents: write
 
 jobs:
   windows:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Read and validate the version
         id: version
@@ -27,16 +34,18 @@ jobs:
         run: |
           set -euo pipefail
           version=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d '"' -f2)
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
-              echo "::error::Pushed tag $GITHUB_REF_NAME does not match Cargo version v$version."
+          release_needed=true
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+              echo "v$version already exists; this main commit does not introduce a new release."
+              release_needed=false
+            else
+              echo "::error::v$version is already released. Raise the version in src-tauri/Cargo.toml first."
               exit 1
             fi
-          elif git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
-            echo "::error::v$version is already released. Raise the version in src-tauri/Cargo.toml first."
-            exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release_needed=$release_needed" >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@v4
         with:
@@ -53,16 +62,20 @@ jobs:
         with:
           workspaces: src-tauri
 
+if: steps.version.outputs.release_needed == 'true'
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+if: steps.version.outputs.release_needed == 'true'
       - name: Check Svelte and TypeScript
         run: pnpm run check
 
+if: steps.version.outputs.release_needed == 'true'
       - name: Test Rust backend
         working-directory: src-tauri
         run: cargo test --locked
 
+if: steps.version.outputs.release_needed == 'true'
       - name: Build draft release
         uses: tauri-apps/tauri-action@v0
         env:
@@ -79,6 +92,7 @@ jobs:
 
             Zatlas needs Steam and DayZ installed. The installer is not code-signed yet, so Windows SmartScreen may warn: choose More info, then Run anyway.
 
+if: steps.version.outputs.release_needed == 'true'
       - name: Smoke-test installed NSIS package
         shell: pwsh
         run: |
@@ -115,7 +129,7 @@ jobs:
           Get-FileHash $steamApi -Algorithm SHA256
 
       - name: Publish verified release
-        if: github.event_name == 'push' || inputs.draft == false
+        if: steps.version.outputs.release_needed == 'true' && (github.event_name == 'workflow_run' || inputs.draft == false)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
