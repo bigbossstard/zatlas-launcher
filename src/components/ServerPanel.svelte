@@ -107,7 +107,8 @@
   $effect(() => { if (s) pings.measure([s]); });
   const fav = $derived(favourites.has(id));
   const local = $derived(live.now?.dayzVersion ?? null);
-  const todo = $derived(detail && states ? detail.mods.filter((m) => { const st = states!.get(m.id); return st?.onWorkshop !== false && (!st?.installed || st.outdated); }) : []);
+  // The live server list is authoritative; unavailable public metadata must not hide a required mod.
+  const todo = $derived(detail && states ? detail.mods.filter((m) => { const st = states!.get(m.id); return !st?.subscribed || !st?.installed || st.outdated; }) : []);
   const todoSize = $derived(todo.reduce((n, m) => n + (states?.get(m.id)?.size ?? 0), 0));
   const address = $derived(s ? `${s.ip}:${s.gamePort}` : id);
 
@@ -361,16 +362,14 @@
             {@const st = states?.get(m.id)}
             <li>
               <button type="button" class="link" onclick={() => openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${m.id}`)}>{m.name}</button>
-              {#if st && !st.onWorkshop}
-                <span class="tag" title={t("Gone or private on the Workshop, often a server-side mod. A join skips it.")}>{t("Not on Workshop")}</span>
-              {:else if st && !st.subscribed && st.installed}
-                <span class="tag old">{t("Unsubscribed · files still on disk")}</span>
-              {:else if st && !st.subscribed && !st.installed}
-                <span class="tag">{workshopOverrides.isUnsubscribed(m.id) ? t("Removed · folder absent") : t("Not subscribed · folder absent")}</span>
+              {#if st && !st.subscribed}
+                <span class="tag old">{t("Not subscribed")}</span>
+              {:else if st && !st.installed}
+                <span class="tag old">{t("Not downloaded")}</span>
+              {:else if st && st.outdated}
+                <span class="tag old">{t("Update")}</span>
               {:else if st}
-                <span class="tag" class:have={st.installed && !st.outdated} class:old={st.outdated}>
-                  {st.installed ? (st.outdated ? t("Update") : t("Have")) : st.size ? bytes(st.size) : t("Get")}
-                </span>
+                <span class="tag have">{t("Have")}</span>
               {/if}
             </li>
           {/each}
