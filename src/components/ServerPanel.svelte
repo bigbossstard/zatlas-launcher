@@ -341,22 +341,20 @@
     {#if short}<p class="note">Too little history yet: the count is followed from when Zatlas first saw the server.</p>
     {:else if firstSeen && firstSeen > from + 3_600_000}<p class="note">{`Followed since ${new Date(firstSeen).toLocaleDateString(undefined, { day: "numeric", month: "short" })}, when Zatlas first saw the server.`}</p>{/if}
 
-    {#if s.modded}
-      <h3 class="plate">{detail ? `Mods (${detail.mods.length})` : "Mods"}</h3>
+    {#if s.modded || (detail?.mods.length ?? 0) > 0}
+      <h3 class="plate">{detail && modListVerified ? `Mods (${detail.mods.length})` : t("Mods")}</h3>
       {#if !detail}
         <p class="note">{t("Loading the mod list…")}</p>
+      {:else if !modListVerified}
+        <p class="warn">{t("The live server mod list could not be verified. The catalogue list may be incomplete; joining will be blocked until DZSA responds.")} {modListError}</p>
       {:else if !detail.mods.length}
-        <p class="note">The server doesn't list its mods.</p>
+        <p class="note">{t("The server doesn't list its mods.")}</p>
       {:else}
-        {#if !modListVerified}
-          <p class="warn">{t("The live server mod list could not be verified. The catalogue list may be incomplete; joining will be blocked until DZSA responds.")} {modListError}</p>
-        {:else}
-          <p class="note">
-            {#if !states}{t("Checking which you have…")}
-            {:else if !todo.length}{t("You have all listed mods on disk; Zatlas will verify their contents before launch.")}
-            {:else}{`${todo.length} to download${todoSize ? ` (${bytes(todoSize)})` : ""}; Join checks every live server mod through Steam.`}{/if}
-          </p>
-        {/if}
+        <p class="note">
+          {#if !states}{t("Checking which you have…")}
+          {:else if !todo.length}{t("You have all listed mods on disk; Zatlas will verify their contents before launch.")}
+          {:else}{`${todo.length} to download${todoSize ? ` (${bytes(todoSize)})` : ""}; Join checks every live server mod through Steam.`}{/if}
+        </p>
         <ul class="mods">
           {#each detail.mods as m (m.id)}
             {@const st = states?.get(m.id)}
