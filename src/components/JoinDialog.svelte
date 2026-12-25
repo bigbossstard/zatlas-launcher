@@ -51,7 +51,7 @@
   const local = $derived(live.now?.dayzVersion ?? null);
   const running = $derived(!!live.now?.dayzStarted);
   const ready = $derived(p ? p.mods.filter((m) => m.state === "ready").length : 0);
-  const wanted = $derived(p ? p.mods.filter((m) => m.state !== "skipped").length : 0);
+  const wanted = $derived(p ? p.mods.length : 0);
   const otherBusy = $derived(joining.busy && !p);
   const full = $derived(!!detail && detail.server.players >= detail.server.maxPlayers);
   const waitForRoom = $derived(full && wait);
@@ -117,7 +117,7 @@
       <p>{p.mods.length ? t("Mods: {ready} of {total} ready", { ready, total: wanted }) : t("Getting the server's details…")}</p>
       {#if p.message}<p class="note">{p.message}</p>{/if}
       <ul class="progress">
-        {#each p.mods.filter((m) => m.state !== "ready" && m.state !== "skipped") as m (m.id)}
+        {#each p.mods.filter((m) => m.state !== "ready") as m (m.id)}
           <li>
             <span class="pname">{m.name}</span>
             <span class="note">{m.state === "downloading" && m.total ? `${bytes(m.done)} / ${bytes(m.total)}` : m.state === "subscribing" ? t("subscribing") : m.state === "verifying" ? t("Checking files") : m.state === "repairing" ? t("Repairing incomplete files") : t("waiting for Steam")}</span>
@@ -141,7 +141,7 @@
     {:else if p.phase === "started"}
       <LaunchView launch={joining.launch?.id === target.id ? joining.launch : null} onagain={() => joining.start(target.id, p.name, password, true)} />
     {:else if p.phase === "cancelled"}
-      <p>{p.mods.some((m) => m.state !== "ready" && m.state !== "skipped") ? t("Cancelled. Steam keeps downloading the mods it had started.") : t("Cancelled.")}</p>
+      <p>{p.mods.some((m) => m.state !== "ready") ? t("Cancelled. Steam keeps downloading the mods it had started.") : t("Cancelled.")}</p>
       <div class="buttons"><Button onclick={() => joining.close()}>{t("Close")}</Button></div>
     {:else}
       <p class="danger">{p.message}</p>
