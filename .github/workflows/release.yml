@@ -11,7 +11,7 @@ on:
       - main
 
 permissions:
-  actions: read
+  actions: write
   contents: write
 
 jobs:
@@ -96,3 +96,39 @@ jobs:
         run: |
           gh release view "v${{ steps.version.outputs.version }}" --json name,tagName,isDraft,assets \
             --jq '{name, tagName, isDraft, assets: [.assets[] | {name, size, url}]}'
+
+      - name: Remove old Actions artifacts and release installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_TAG: v${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Removing previous Actions artifacts..."
+          mapfile -t artifact_ids < <(
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[]?.id'
+          )
+          for artifact_id in "${artifact_ids[@]}"; do
+            [[ -n "$artifact_id" ]] || continue
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/$artifact_id" >/dev/null
+            echo "Deleted Actions artifact $artifact_id"
+          done
+
+          echo "Removing old .exe assets while keeping $KEEP_TAG..."
+          mapfile -t old_asset_ids < <(
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq ".[] | select(.tag_name != \"$KEEP_TAG\") | .assets[]? | select(.name | ascii_downcase | endswith(\".exe\")) | .id"
+          )
+          for asset_id in "${old_asset_ids[@]}"; do
+            [[ -n "$asset_id" ]] || continue
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$asset_id" >/dev/null
+            echo "Deleted old release asset $asset_id"
+          done
+
+          remaining=$(gh release view "$KEEP_TAG" --json assets --jq '[.assets[] | select(.name | ascii_downcase | endswith(".exe"))] | length')
+          if [[ "$remaining" != "1" ]]; then
+            echo "::error::Expected exactly one installer on $KEEP_TAG after cleanup; found $remaining."
+            exit 1
+          fi
+          echo "Cleanup complete. The current installer on $KEEP_TAG is retained."
