@@ -72,7 +72,7 @@ export interface JoinProgress {
   /** "waiting": for a free slot on a full server */
   phase: "mods" | "waiting" | "starting" | "started" | "failed" | "cancelled";
   message: string | null;
-  mods: { id: number; name: string; state: "ready" | "subscribing" | "waiting" | "downloading" | "verifying" | "repairing" | "skipped"; done: number; total: number }[];
+  mods: { id: number; name: string; state: "ready" | "subscribing" | "waiting" | "downloading" | "verifying" | "repairing"; done: number; total: number }[];
   /** while waiting: the server's players and slots, or null when it didn't answer */
   slots: Slots | null;
 }
