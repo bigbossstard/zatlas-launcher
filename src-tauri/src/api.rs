@@ -73,6 +73,59 @@ pub fn detail(id: &str) -> Result<Detail, String> {
     serde_json::from_value(get(&format!("/servers/{id}?hours=1"))?).map_err(|e| e.to_string())
 }
 
+/// The authoritative DayZ client-mod list from the live DZSA server query API.
+/// This is the same API used by DZSA's command-line launcher. Do not silently fall back to
+/// zatlas.app's cached list: an incomplete list would allow DayZ to launch without required mods.
+pub fn dayzsa_mods(ip: &str, query_port: u16) -> Result<Vec<ModRef>, String> {
+    let address = ip
+        .parse::<std::net::Ipv4Addr>()
+        .map_err(|_| format!("Invalid DayZ server IP address: {ip}"))?;
+    if query_port == 0 {
+        return Err("The DayZ server query port is missing or invalid.".into());
+    }
+
+    let url = format!("https://dayzsalauncher.com/api/v1/query/{address}/{query_port}");
+    let mut response = agent()
+        .get(&url)
+        .header("Accept", "application/json")
+        .header("User-Agent", "Zatlas")
+        .call()
+        .map_err(|error| format!("DZSA couldn't provide the live server mod list: {error}"))?;
+    let body: Value = response
+        .body_mut()
+        .read_json()
+        .map_err(|error| format!("DZSA returned an invalid server response: {error}"))?;
+
+    let entries = body["result"]["mods"]
+        .as_array()
+        .ok_or("DZSA did not return a complete mod list. Zatlas will not launch DayZ with an unverified list.")?;
+
+    let mut seen = std::collections::HashSet::new();
+    let mut mods = Vec::with_capacity(entries.len());
+    for (index, entry) in entries.iter().enumerate() {
+        let id = entry["steamWorkshopId"]
+            .as_u64()
+            .or_else(|| entry["steamWorkshopId"].as_str().and_then(|value| value.parse::<u64>().ok()))
+            .filter(|id| *id > 0)
+            .ok_or_else(|| format!(
+                "DZSA's mod list entry {} has no valid Steam Workshop ID. The list cannot be verified safely.",
+                index + 1
+            ))?;
+        if !seen.insert(id) {
+            continue;
+        }
+        let name = entry["name"]
+            .as_str()
+            .or_else(|| entry["title"].as_str())
+            .filter(|name| !name.trim().is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("Workshop item {id}"));
+        mods.push(ModRef { id, name });
+    }
+
+    Ok(mods)
+}
+
 /// A Steam game's name from the store, for "In <game>" on the Friends tab.
 pub fn app_name(app: u32) -> Option<String> {
     let url = format!("https://store.steampowered.com/api/appdetails?appids={app}&filters=basic");
