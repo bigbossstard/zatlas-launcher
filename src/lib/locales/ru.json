@@ -286,5 +286,14 @@
   "{count} Workshop folders removed and verified.": "Удалено и проверено папок Workshop: {count}.",
   "No Workshop folders were fully verified as removed. {count} items need attention.": "Не удалось полностью подтвердить удаление папок Workshop: {count} модов требуют внимания.",
   "Zatlas removes and verifies the Workshop folders after Steam confirms unsubscribe and DayZ/BattlEye are closed.": "После подтверждения отмены подписки Steam Zatlas удалит папки Workshop и проверит результат. DayZ и BattlEye должны быть закрыты.",
-  "Close DayZ and BattlEye before Zatlas removes the files.": "Перед удалением файлов закрой DayZ и BattlEye."
+  "Close DayZ and BattlEye before Zatlas removes the files.": "Перед удалением файлов закрой DayZ и BattlEye.",
+  "Live server list: {count} client mods": "В актуальном списке сервера: клиентских модов — {count}",
+  "{count} missing or outdated": "Не установлено или устарело: {count}",
+  "Verify {count} mods and {action}": "Проверить {count} модов и {action}",
+  "Checking files": "Проверка файлов",
+  "Repairing incomplete files": "Восстановление неполных файлов",
+  "The live server mod list could not be verified. The catalogue list may be incomplete; joining will be blocked until DZSA responds.": "Не удалось получить актуальный список модов сервера. Каталог Zatlas может быть неполным; подключение заблокировано до ответа DZSA.",
+  "All live server mods are present locally; Zatlas will verify their contents before launch.": "Все моды из актуального списка сервера обнаружены на диске. Перед запуском Zatlas проверит их содержимое.",
+  "Zatlas checks every live server Workshop ID, verifies the downloaded files, and repairs incomplete mods before starting DayZ.": "Zatlas сверяет каждый Workshop ID из актуального списка сервера, проверяет скачанные файлы и восстанавливает неполные моды перед запуском DayZ.",
+  "Not subscribed": "Нет подписки"
 }
