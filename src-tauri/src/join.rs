@@ -818,7 +818,17 @@ fn start_dayz(
 
 #[cfg(test)]
 mod tests {
-    use super::link_name;
+    use super::{link_name, scan_content_dir};
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_dir(label: &str) -> std::path::PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("zatlas-{label}-{}-{nonce}", std::process::id()))
+    }
 
     #[test]
     fn link_names() {
@@ -826,5 +836,35 @@ mod tests {
         assert_eq!(link_name("SkyZ - Skybox Overhaul!", 1), "SkyZ - Skybox Overhaul");
         assert_eq!(link_name("★★", 42), "42");
         assert_eq!(link_name(&format!("{} b", "a".repeat(59)), 1), "a".repeat(59));
+    }
+
+    #[test]
+    fn scans_nested_workshop_files_and_counts_pbos() {
+        let root = test_dir("scan");
+        fs::create_dir_all(root.join("addons")).unwrap();
+        fs::write(root.join("addons/core.pbo"), b"valid-pbo-data").unwrap();
+        fs::write(root.join("mod.cpp"), b"name=Test").unwrap();
+
+        let stats = scan_content_dir(&root).unwrap();
+        assert_eq!(stats.files, 2);
+        assert_eq!(stats.pbos, 1);
+        assert_eq!(stats.empty_pbos, 0);
+        assert_eq!(stats.bytes, 22);
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn detects_empty_pbo_files() {
+        let root = test_dir("empty-pbo");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("broken.pbo"), []).unwrap();
+
+        let stats = scan_content_dir(&root).unwrap();
+        assert_eq!(stats.pbos, 1);
+        assert_eq!(stats.empty_pbos, 1);
+        assert_eq!(stats.bytes, 0);
+
+        fs::remove_dir_all(root).unwrap();
     }
 }
