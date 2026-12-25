@@ -18,7 +18,7 @@ class Joining {
       this.progress = p;
       if (p.phase === "started") {
         live.joined(p.id, p.name);
-        history.add(p.id, p.name, p.mods.filter((m) => m.state !== "skipped").map((m) => m.id));
+        history.add(p.id, p.name, p.mods.map((m) => m.id));
       }
     });
     api.onLaunch((l) => (this.launch = l));
